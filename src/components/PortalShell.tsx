@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -10,6 +10,7 @@ import {
   FolderLock,
   Globe,
   Handshake,
+  Home,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -70,6 +71,17 @@ export function PortalShell({
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [liveUnread, setLiveUnread] = useState(unreadCount);
+
+  useEffect(() => {
+    setLiveUnread(unreadCount);
+  }, [unreadCount]);
+
+  useEffect(() => {
+    const onAllRead = () => setLiveUnread(0);
+    window.addEventListener("sks:notifications-read", onAllRead);
+    return () => window.removeEventListener("sks:notifications-read", onAllRead);
+  }, []);
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -81,6 +93,14 @@ export function PortalShell({
 
   const renderNav = (onNavigate?: () => void) => (
     <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto">
+      <Link
+        href="/"
+        onClick={onNavigate}
+        className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-[#14452f] bg-[#eaf2ed]/70 hover:bg-[#eaf2ed] transition-colors mb-2"
+      >
+        <Home className="h-4 w-4 shrink-0" />
+        <span className="truncate">{dict.nav.home}</span>
+      </Link>
       {navItems.map((item) => {
         const Icon = ICONS[item.icon] || LayoutDashboard;
         const active =
@@ -218,9 +238,9 @@ export function PortalShell({
               aria-label="Notifications"
             >
               <Bell className="h-4 w-4" />
-              {unreadCount > 0 && (
+              {liveUnread > 0 && (
                 <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b91c1c] px-1 text-[10px] font-bold text-white">
-                  {unreadCount}
+                  {liveUnread}
                 </span>
               )}
             </Link>

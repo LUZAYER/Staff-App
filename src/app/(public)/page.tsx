@@ -13,13 +13,14 @@ import {
 } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getSettingsMap } from "@/lib/db";
-import { getLangFromCookie } from "@/lib/auth";
+import { getCurrentUser, getLangFromCookie, isStaff } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { formatDate, formatNumber, pickText } from "@/lib/utils";
 
 export default async function HomePage() {
-  const lang = await getLangFromCookie();
+  const [lang, user] = await Promise.all([getLangFromCookie(), getCurrentUser()]);
   const dict = getDictionary(lang);
+  const staffUser = isStaff(user);
   const sb = getSupabaseAdmin();
   const settings = await getSettingsMap();
 
@@ -154,20 +155,32 @@ export default async function HomePage() {
                 <FileText className="h-4 w-4" />
                 {dict.home.ctaFeed}
               </Link>
-              <Link
-                href="/register"
-                className="btn-outline inline-flex items-center gap-2 px-5 py-2.5 text-sm"
-              >
-                <Users className="h-4 w-4" />
-                {dict.home.ctaJoin}
-              </Link>
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold text-[#1b365d] hover:bg-[#edf1f7]"
-              >
-                {dict.home.ctaLogin}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              {user ? (
+                <Link
+                  href={staffUser ? "/admin" : "/member"}
+                  className="btn-outline inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#14452f]"
+                >
+                  {staffUser ? dict.nav.adminPanel : dict.nav.memberPortal}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/register"
+                    className="btn-outline inline-flex items-center gap-2 px-5 py-2.5 text-sm"
+                  >
+                    <Users className="h-4 w-4" />
+                    {dict.home.ctaJoin}
+                  </Link>
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold text-[#1b365d] hover:bg-[#edf1f7]"
+                  >
+                    {dict.home.ctaLogin}
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </>
+              )}
             </div>
           </div>
 

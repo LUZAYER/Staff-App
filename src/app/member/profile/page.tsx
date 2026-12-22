@@ -25,6 +25,7 @@ export default async function MemberProfilePage() {
         department_name_en: dept?.name_en ?? null,
         phone: data.phone ?? null,
         joining_date: data.joining_date ?? null,
+        photo_url: data.photo_url ?? null,
       };
     }
   }

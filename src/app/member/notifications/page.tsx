@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { Spinner } from "@/components/Spinner";
@@ -21,6 +22,7 @@ interface NotifItem {
 
 export default function NotificationsPage() {
   const { lang, dict } = useLanguage();
+  const router = useRouter();
   const [items, setItems] = useState<NotifItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [marking, setMarking] = useState(false);
@@ -48,7 +50,9 @@ export default function NotificationsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ all: true }),
       });
-      await load();
+      setItems((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+      window.dispatchEvent(new CustomEvent("sks:notifications-read"));
+      router.refresh();
     } finally {
       setMarking(false);
     }

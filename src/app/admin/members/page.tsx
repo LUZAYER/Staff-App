@@ -24,6 +24,7 @@ interface MemberRow {
   joining_date: string;
   membership_category: string;
   status: string;
+  photo_url: string | null;
 }
 
 interface JoinApp {
@@ -372,11 +373,26 @@ export default function AdminMembersPage() {
                         {m.membership_id}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-[#1b241f]">
-                          {pickText(lang, m.full_name_bn, m.full_name_en)}
-                        </div>
-                        <div className="text-xs text-[#5b665f]">
-                          {pickText(lang, m.designation_bn, m.designation_en)}
+                        <div className="flex items-center gap-3">
+                          {m.photo_url ? (
+                            <img
+                              src={m.photo_url}
+                              alt={pickText(lang, m.full_name_bn, m.full_name_en)}
+                              className="h-9 w-9 rounded-full border border-[#dfe4de] object-cover shrink-0"
+                            />
+                          ) : (
+                            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#eaf2ed] text-xs font-bold text-[#14452f] shrink-0">
+                              {(m.full_name_en || m.full_name_bn || "S").slice(0, 1).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <div className="font-semibold text-[#1b241f]">
+                              {pickText(lang, m.full_name_bn, m.full_name_en)}
+                            </div>
+                            <div className="text-xs text-[#5b665f]">
+                              {pickText(lang, m.designation_bn, m.designation_en)}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-[#4e5a53]">
