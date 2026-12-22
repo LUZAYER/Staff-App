@@ -48,11 +48,17 @@ export default async function HomePage() {
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
+                  href="/create-organization"
+                  className="btn-outline inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-[#14452f]"
+                >
+                  {lang === "bn" ? "নতুন সংগঠন তৈরি করুন" : "Create Organization"}
+                </Link>
+                <Link
                   href="/register"
                   className="btn-outline inline-flex items-center gap-2 px-6 py-2.5 text-sm"
                 >
                   <Users className="h-4 w-4" />
-                  {dict.home.ctaJoin}
+                  {lang === "bn" ? "কোড দিয়ে যোগ দিন" : "Join with Code"}
                 </Link>
               </div>
             </div>

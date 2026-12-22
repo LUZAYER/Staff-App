@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
   let query = sb
     .from("members")
     .select("*, departments(name_bn, name_en)")
+    .eq("organization_id", auth.user.organizationId)
     .is("deleted_at", null);
 
   if (status && status !== "all") query = query.eq("status", status);
@@ -104,6 +105,7 @@ export async function POST(req: NextRequest) {
   const { data: inserted, error } = await sb
     .from("members")
     .insert({
+      organization_id: auth.user.organizationId,
       membership_id: membershipId,
       employee_id: d.employeeId || null,
       full_name_bn: d.fullNameBn,

@@ -29,6 +29,11 @@ export interface AuthUser {
   roles: RoleName[];
   memberId: number | null;
   membershipId: string | null;
+  organizationId: number;
+  organizationNameBn: string;
+  organizationNameEn: string;
+  organizationJoinCode: string;
+  organizationPlan: string;
 }
 
 const COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "sks_session";
@@ -126,13 +131,15 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 
     const { data: userRow } = await sb
       .from("users")
-      .select("id, phone, full_name_bn, full_name_en, status, language")
+      .select("id, phone, full_name_bn, full_name_en, status, language, organization_id")
       .eq("id", sessionRow.user_id)
       .maybeSingle();
 
     if (!userRow || userRow.status !== "active") return null;
 
-    const [{ data: roleRows }, { data: memberRow }] = await Promise.all([
+    const orgId = Number(userRow.organization_id || 1);
+
+    const [{ data: roleRows }, { data: memberRow }, { data: orgRow }] = await Promise.all([
       sb
         .from("user_roles")
         .select("roles(name)")
@@ -142,6 +149,11 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
         .select("id, membership_id")
         .eq("user_id", userRow.id)
         .is("deleted_at", null)
+        .maybeSingle(),
+      sb
+        .from("organizations")
+        .select("id, name_bn, name_en, join_code, plan")
+        .eq("id", orgId)
         .maybeSingle(),
     ]);
 
@@ -163,6 +175,11 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
       roles,
       memberId: memberRow?.id ? Number(memberRow.id) : null,
       membershipId: memberRow?.membership_id ?? null,
+      organizationId: orgId,
+      organizationNameBn: orgRow?.name_bn || "স্টাফ কল্যাণ সমিতি",
+      organizationNameEn: orgRow?.name_en || "Staff Kollan Shomiti",
+      organizationJoinCode: orgRow?.join_code || "SKS001",
+      organizationPlan: orgRow?.plan || "free",
     };
   } catch {
     return null;

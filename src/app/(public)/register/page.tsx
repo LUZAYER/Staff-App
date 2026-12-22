@@ -12,6 +12,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [form, setForm] = useState({
+    joinCode: "",
     phone: "",
     password: "",
     confirmPassword: "",
@@ -119,6 +120,32 @@ export default function RegisterPage() {
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div className="rounded-lg border border-[#cde0d4] bg-[#eaf2ed]/50 p-3.5">
+            <label className="block text-xs font-semibold text-[#14452f] mb-1">
+              {lang === "bn" ? "সংগঠন জয়েন কোড *" : "Organization Join Code *"}
+            </label>
+            <input
+              required
+              value={form.joinCode}
+              onChange={(e) =>
+                setForm({ ...form, joinCode: e.target.value.toUpperCase() })
+              }
+              placeholder="e.g. SKS001"
+              className="w-full rounded-md border border-[#dfe4de] bg-white px-3 py-2 text-sm font-mono uppercase outline-none focus:border-[#14452f]"
+            />
+            <p className="mt-1 text-[11px] text-[#4e5a53]">
+              {lang === "bn"
+                ? "নতুন সংগঠন খুলতে চান? "
+                : "Starting a new organization? "}
+              <Link
+                href="/create-organization"
+                className="font-semibold text-[#14452f] underline"
+              >
+                {lang === "bn" ? "এখানে ক্লিক করুন" : "Create one here"}
+              </Link>
+            </p>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-[#37423c] mb-1">

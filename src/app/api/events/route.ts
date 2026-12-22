@@ -25,6 +25,7 @@ export async function GET() {
   const { data } = await getSupabaseAdmin()
     .from("events")
     .select("*")
+    .eq("organization_id", auth.user.organizationId)
     .order("start_at", { ascending: true });
   return NextResponse.json({ items: data || [] });
 }
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
   const { data: inserted, error } = await getSupabaseAdmin()
     .from("events")
     .insert({
+      organization_id: auth.user.organizationId,
       title_bn: d.titleBn,
       title_en: d.titleEn,
       event_type: d.eventType,
