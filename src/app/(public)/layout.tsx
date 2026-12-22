@@ -1,6 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getSettingsMap } from "@/lib/db";
-import { ensureBootstrapped } from "@/lib/bootstrap";
 import { PublicHeader } from "@/components/PublicHeader";
 import { PublicFooter } from "@/components/PublicFooter";
 
@@ -9,9 +8,10 @@ export default async function PublicLayout({
 }: {
   children: React.ReactNode;
 }) {
-  ensureBootstrapped();
-  const user = await getCurrentUser();
-  const settings = getSettingsMap();
+  const [user, settings] = await Promise.all([
+    getCurrentUser(),
+    getSettingsMap(),
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col">

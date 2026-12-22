@@ -1,4 +1,4 @@
-import { getDb, withTransaction } from "./db";
+import { getSupabaseAdmin } from "./supabase";
 import { generateRefCode } from "./utils";
 
 export interface PostTransactionInput {
@@ -21,299 +21,286 @@ export interface PostedTransactionResult {
   entryNo: string;
 }
 
-/**
- * Posts a financial transaction using strict double-entry bookkeeping.
- * - Income: DR Asset (Cash/Bank), CR Income account
- * - Expense: DR Expense account, CR Asset (Cash/Bank)
- * Enforces SUM(debit) === SUM(credit) inside a single ACID transaction.
- */
-export function postFinancialTransaction(
+export async function postFinancialTransaction(
   input: PostTransactionInput
-): PostedTransactionResult {
+): Promise<PostedTransactionResult> {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error("Transaction amount must be greater than zero.");
   }
-
   const roundedAmount = Math.round(input.amount * 100) / 100;
+  const sb = getSupabaseAdmin();
 
-  return withTransaction((db) => {
-    const category = db
-      .prepare(
-        `SELECT id, code, name_en, tx_type, account_id
-         FROM transaction_categories
-         WHERE id = ? AND is_active = 1`
-      )
-      .get(input.categoryId) as
-      | {
-          id: number;
-          code: string;
-          name_en: string;
-          tx_type: "income" | "expense";
-          account_id: number;
-        }
-      | undefined;
+  const { data: category } = await sb
+    .from("transaction_categories")
+    .select("id, tx_type, account_id")
+    .eq("id", input.categoryId)
+    .eq("is_active", true)
+    .maybeSingle();
 
-    if (!category) throw new Error("Invalid or inactive transaction category.");
-    if (category.tx_type !== input.txType) {
-      throw new Error("Transaction type does not match selected category.");
-    }
+  if (!category) throw new Error("Invalid or inactive transaction category.");
+  if (category.tx_type !== input.txType) {
+    throw new Error("Transaction type does not match selected category.");
+  }
 
-    const paymentAcc = db
-      .prepare(
-        `SELECT id, code, account_type
-         FROM financial_accounts
-         WHERE id = ? AND is_active = 1`
-      )
-      .get(input.paymentAccountId) as
-      | { id: number; code: string; account_type: string }
-      | undefined;
+  const { data: paymentAcc } = await sb
+    .from("financial_accounts")
+    .select("id, account_type")
+    .eq("id", input.paymentAccountId)
+    .eq("is_active", true)
+    .maybeSingle();
 
-    if (!paymentAcc || paymentAcc.account_type !== "asset") {
-      throw new Error("Payment account must be an active asset (Cash/Bank) account.");
-    }
+  if (!paymentAcc || paymentAcc.account_type !== "asset") {
+    throw new Error("Payment account must be an active asset (Cash/Bank) account.");
+  }
 
-    const entryNo = generateRefCode("JE");
-    const refId = generateRefCode(input.txType === "income" ? "INC" : "EXP");
-    const receiptNo = generateRefCode("RCP");
+  const entryNo = generateRefCode("JE");
+  const refId = generateRefCode(input.txType === "income" ? "INC" : "EXP");
+  const receiptNo = generateRefCode("RCP");
 
-    const jeRes = db
-      .prepare(
-        `INSERT INTO journal_entries (entry_no, entry_date, description, reference_type, reference_id, status, created_by)
-         VALUES (?, ?, ?, 'transaction', ?, 'posted', ?)`
-      )
-      .run(entryNo, input.txDate, input.description, refId, input.createdBy);
-    const journalEntryId = Number(jeRes.lastInsertRowid);
+  const { data: je, error: jeErr } = await sb
+    .from("journal_entries")
+    .insert({
+      entry_no: entryNo,
+      entry_date: input.txDate,
+      description: input.description,
+      reference_type: "transaction",
+      reference_id: refId,
+      status: "posted",
+      created_by: input.createdBy,
+    })
+    .select("id")
+    .single();
 
-    const debitAccountId =
-      input.txType === "income" ? paymentAcc.id : category.account_id;
-    const creditAccountId =
-      input.txType === "income" ? category.account_id : paymentAcc.id;
+  if (jeErr || !je) throw new Error(jeErr?.message || "Failed to create journal entry.");
 
-    const insertLine = db.prepare(
-      `INSERT INTO journal_entry_lines (journal_entry_id, account_id, debit, credit, memo)
-       VALUES (?, ?, ?, ?, ?)`
-    );
-    insertLine.run(journalEntryId, debitAccountId, roundedAmount, 0, input.description);
-    insertLine.run(journalEntryId, creditAccountId, 0, roundedAmount, input.description);
+  const debitAccountId = input.txType === "income" ? paymentAcc.id : category.account_id;
+  const creditAccountId = input.txType === "income" ? category.account_id : paymentAcc.id;
 
-    // Double-entry invariant check
-    const balanceCheck = db
-      .prepare(
-        `SELECT ROUND(SUM(debit), 2) AS total_debit, ROUND(SUM(credit), 2) AS total_credit
-         FROM journal_entry_lines WHERE journal_entry_id = ?`
-      )
-      .get(journalEntryId) as { total_debit: number; total_credit: number };
+  const { error: lineErr } = await sb.from("journal_entry_lines").insert([
+    {
+      journal_entry_id: je.id,
+      account_id: debitAccountId,
+      debit: roundedAmount,
+      credit: 0,
+      memo: input.description,
+    },
+    {
+      journal_entry_id: je.id,
+      account_id: creditAccountId,
+      debit: 0,
+      credit: roundedAmount,
+      memo: input.description,
+    },
+  ]);
 
-    if (balanceCheck.total_debit !== balanceCheck.total_credit) {
-      throw new Error("Double-entry imbalance detected. Transaction aborted.");
-    }
+  if (lineErr) {
+    await sb.from("journal_entries").delete().eq("id", je.id);
+    throw new Error(lineErr.message);
+  }
 
-    const txRes = db
-      .prepare(
-        `INSERT INTO transactions
-         (ref_id, tx_date, tx_type, category_id, payment_account_id, member_id,
-          payment_method, amount, description, status, journal_entry_id, receipt_no, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?)`
-      )
-      .run(
-        refId,
-        input.txDate,
-        input.txType,
-        input.categoryId,
-        input.paymentAccountId,
-        input.memberId ?? null,
-        input.paymentMethod,
-        roundedAmount,
-        input.description,
-        journalEntryId,
-        receiptNo,
-        input.createdBy
-      );
+  const { data: tx, error: txErr } = await sb
+    .from("transactions")
+    .insert({
+      ref_id: refId,
+      tx_date: input.txDate,
+      tx_type: input.txType,
+      category_id: input.categoryId,
+      payment_account_id: input.paymentAccountId,
+      member_id: input.memberId ?? null,
+      payment_method: input.paymentMethod,
+      amount: roundedAmount,
+      description: input.description,
+      status: "posted",
+      journal_entry_id: je.id,
+      receipt_no: receiptNo,
+      created_by: input.createdBy,
+    })
+    .select("id")
+    .single();
 
-    return {
-      id: Number(txRes.lastInsertRowid),
-      refId,
-      receiptNo,
-      journalEntryId,
-      entryNo,
-    };
-  });
+  if (txErr || !tx) {
+    await sb.from("journal_entries").delete().eq("id", je.id);
+    throw new Error(txErr?.message || "Failed to post transaction.");
+  }
+
+  return {
+    id: Number(tx.id),
+    refId,
+    receiptNo,
+    journalEntryId: Number(je.id),
+    entryNo,
+  };
 }
 
-/**
- * Reverses a previously posted transaction by creating a mirror reversing journal entry.
- * Preserves full immutability & auditability.
- */
-export function reverseFinancialTransaction(
+export async function reverseFinancialTransaction(
   transactionId: number,
   reason: string,
   userId: number
-): { reversalEntryNo: string } {
-  return withTransaction((db) => {
-    const tx = db
-      .prepare(`SELECT * FROM transactions WHERE id = ?`)
-      .get(transactionId) as
-      | {
-          id: number;
-          ref_id: string;
-          status: string;
-          journal_entry_id: number;
-          tx_date: string;
-          description: string;
-        }
-      | undefined;
+): Promise<{ reversalEntryNo: string }> {
+  const sb = getSupabaseAdmin();
+  const { data: tx } = await sb
+    .from("transactions")
+    .select("id, ref_id, status, journal_entry_id")
+    .eq("id", transactionId)
+    .maybeSingle();
 
-    if (!tx) throw new Error("Transaction not found.");
-    if (tx.status === "reversed") {
-      throw new Error("Transaction has already been reversed.");
-    }
+  if (!tx) throw new Error("Transaction not found.");
+  if (tx.status === "reversed") throw new Error("Transaction has already been reversed.");
 
-    const lines = db
-      .prepare(
-        `SELECT account_id, debit, credit, memo
-         FROM journal_entry_lines WHERE journal_entry_id = ?`
-      )
-      .all(tx.journal_entry_id) as Array<{
-      account_id: number;
-      debit: number;
-      credit: number;
-      memo: string;
-    }>;
+  const { data: lines } = await sb
+    .from("journal_entry_lines")
+    .select("account_id, debit, credit")
+    .eq("journal_entry_id", tx.journal_entry_id);
 
-    const revEntryNo = generateRefCode("REV");
-    const today = new Date().toISOString().slice(0, 10);
-    const revDesc = `Reversal of ${tx.ref_id}: ${reason}`;
+  const revEntryNo = generateRefCode("REV");
+  const today = new Date().toISOString().slice(0, 10);
+  const revDesc = `Reversal of ${tx.ref_id}: ${reason}`;
 
-    const revRes = db
-      .prepare(
-        `INSERT INTO journal_entries (entry_no, entry_date, description, reference_type, reference_id, status, created_by)
-         VALUES (?, ?, ?, 'reversal', ?, 'posted', ?)`
-      )
-      .run(revEntryNo, today, revDesc, tx.ref_id, userId);
-    const revJeId = Number(revRes.lastInsertRowid);
+  const { data: revJe, error: revErr } = await sb
+    .from("journal_entries")
+    .insert({
+      entry_no: revEntryNo,
+      entry_date: today,
+      description: revDesc,
+      reference_type: "reversal",
+      reference_id: tx.ref_id,
+      status: "posted",
+      created_by: userId,
+    })
+    .select("id")
+    .single();
 
-    const insertLine = db.prepare(
-      `INSERT INTO journal_entry_lines (journal_entry_id, account_id, debit, credit, memo)
-       VALUES (?, ?, ?, ?, ?)`
-    );
-    for (const line of lines) {
-      // Swap debit & credit
-      insertLine.run(revJeId, line.account_id, line.credit, line.debit, revDesc);
-    }
+  if (revErr || !revJe) throw new Error(revErr?.message || "Failed to reverse journal entry.");
 
-    db.prepare(
-      `UPDATE journal_entries SET status = 'reversed', reversed_by_entry_id = ? WHERE id = ?`
-    ).run(revJeId, tx.journal_entry_id);
+  await sb.from("journal_entry_lines").insert(
+    (lines || []).map((l) => ({
+      journal_entry_id: revJe.id,
+      account_id: l.account_id,
+      debit: l.credit,
+      credit: l.debit,
+      memo: revDesc,
+    }))
+  );
 
-    db.prepare(`UPDATE transactions SET status = 'reversed' WHERE id = ?`).run(
-      transactionId
-    );
+  await sb
+    .from("journal_entries")
+    .update({ status: "reversed", reversed_by_entry_id: revJe.id })
+    .eq("id", tx.journal_entry_id);
+  await sb.from("transactions").update({ status: "reversed" }).eq("id", transactionId);
 
-    return { reversalEntryNo: revEntryNo };
-  });
+  return { reversalEntryNo: revEntryNo };
 }
 
-export function getFinancialSummary() {
-  const db = getDb();
+export async function getFinancialSummary() {
+  const sb = getSupabaseAdmin();
   const currentMonth = new Date().toISOString().slice(0, 7);
 
-  const totals = db
-    .prepare(
-      `SELECT
-         COALESCE(SUM(CASE WHEN tx_type = 'income' AND status != 'reversed' THEN amount ELSE 0 END), 0) AS total_income,
-         COALESCE(SUM(CASE WHEN tx_type = 'expense' AND status != 'reversed' THEN amount ELSE 0 END), 0) AS total_expense,
-         COALESCE(SUM(CASE WHEN tx_type = 'income' AND status != 'reversed' AND strftime('%Y-%m', tx_date) = ? THEN amount ELSE 0 END), 0) AS month_income,
-         COALESCE(SUM(CASE WHEN tx_type = 'expense' AND status != 'reversed' AND strftime('%Y-%m', tx_date) = ? THEN amount ELSE 0 END), 0) AS month_expense
-       FROM transactions`
-    )
-    .get(currentMonth, currentMonth) as {
-    total_income: number;
-    total_expense: number;
-    month_income: number;
-    month_expense: number;
-  };
+  const [{ data: txs }, { data: assetAccs }, { data: pendingContribs }] =
+    await Promise.all([
+      sb
+        .from("transactions")
+        .select("tx_type, amount, tx_date, status")
+        .neq("status", "reversed"),
+      sb
+        .from("financial_accounts")
+        .select("opening_balance")
+        .eq("account_type", "asset"),
+      sb
+        .from("member_contributions")
+        .select("amount")
+        .eq("status", "pending"),
+    ]);
 
-  const openingRow = db
-    .prepare(
-      `SELECT COALESCE(SUM(opening_balance), 0) AS opening_cash
-       FROM financial_accounts WHERE account_type = 'asset'`
-    )
-    .get() as { opening_cash: number };
+  let totalIncome = 0;
+  let totalExpense = 0;
+  let monthIncome = 0;
+  let monthExpense = 0;
 
-  const outstandingRow = db
-    .prepare(
-      `SELECT COALESCE(SUM(amount), 0) AS outstanding_dues, COUNT(*) AS pending_count
-       FROM member_contributions WHERE status = 'pending'`
-    )
-    .get() as { outstanding_dues: number; pending_count: number };
+  for (const t of txs || []) {
+    const amt = Number(t.amount || 0);
+    const isThisMonth = String(t.tx_date || "").startsWith(currentMonth);
+    if (t.tx_type === "income") {
+      totalIncome += amt;
+      if (isThisMonth) monthIncome += amt;
+    } else {
+      totalExpense += amt;
+      if (isThisMonth) monthExpense += amt;
+    }
+  }
 
-  const availableBalance =
-    openingRow.opening_cash + totals.total_income - totals.total_expense;
+  const openingBalance = (assetAccs || []).reduce(
+    (s, a) => s + Number(a.opening_balance || 0),
+    0
+  );
+  const outstandingDues = (pendingContribs || []).reduce(
+    (s, c) => s + Number(c.amount || 0),
+    0
+  );
 
   return {
-    totalIncome: totals.total_income,
-    totalExpense: totals.total_expense,
-    openingBalance: openingRow.opening_cash,
-    availableBalance,
-    monthIncome: totals.month_income,
-    monthExpense: totals.month_expense,
-    outstandingDues: outstandingRow.outstanding_dues,
-    pendingDuesCount: outstandingRow.pending_count,
+    totalIncome,
+    totalExpense,
+    openingBalance,
+    availableBalance: openingBalance + totalIncome - totalExpense,
+    monthIncome,
+    monthExpense,
+    outstandingDues,
+    pendingDuesCount: (pendingContribs || []).length,
   };
 }
 
-export function getMonthlyTrend(months = 6) {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT
-         strftime('%Y-%m', tx_date) AS month,
-         ROUND(SUM(CASE WHEN tx_type = 'income' AND status != 'reversed' THEN amount ELSE 0 END), 2) AS income,
-         ROUND(SUM(CASE WHEN tx_type = 'expense' AND status != 'reversed' THEN amount ELSE 0 END), 2) AS expense
-       FROM transactions
-       WHERE status != 'reversed'
-       GROUP BY strftime('%Y-%m', tx_date)
-       ORDER BY month DESC
-       LIMIT ?`
-    )
-    .all(months) as Array<{ month: string; income: number; expense: number }>;
+export async function getMonthlyTrend(months = 6) {
+  const sb = getSupabaseAdmin();
+  const { data: txs } = await sb
+    .from("transactions")
+    .select("tx_date, tx_type, amount, status")
+    .neq("status", "reversed");
 
-  return rows.reverse().map((r) => ({
-    month: String(r.month),
-    income: Number(r.income),
-    expense: Number(r.expense),
-  }));
+  const map = new Map<string, { month: string; income: number; expense: number }>();
+  for (const t of txs || []) {
+    const month = String(t.tx_date || "").slice(0, 7);
+    if (!month) continue;
+    if (!map.has(month)) map.set(month, { month, income: 0, expense: 0 });
+    const bucket = map.get(month)!;
+    const amt = Number(t.amount || 0);
+    if (t.tx_type === "income") bucket.income += amt;
+    else bucket.expense += amt;
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .slice(-months);
 }
 
-export function getMemberFinancialSummary(memberId: number) {
-  const db = getDb();
-  const contrib = db
-    .prepare(
-      `SELECT
-         COALESCE(SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END), 0) AS paid_amount,
-         COALESCE(SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END), 0) AS pending_amount,
-         COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending_months
-       FROM member_contributions
-       WHERE member_id = ?`
-    )
-    .get(memberId) as {
-    paid_amount: number;
-    pending_amount: number;
-    pending_months: number;
-  };
+export async function getMemberFinancialSummary(memberId: number) {
+  const sb = getSupabaseAdmin();
+  const [{ data: contribs }, { data: disbursements }] = await Promise.all([
+    sb
+      .from("member_contributions")
+      .select("amount, status")
+      .eq("member_id", memberId),
+    sb
+      .from("welfare_disbursements")
+      .select("amount")
+      .eq("member_id", memberId),
+  ]);
 
-  const welfare = db
-    .prepare(
-      `SELECT COALESCE(SUM(amount), 0) AS total_received
-       FROM welfare_disbursements
-       WHERE member_id = ?`
-    )
-    .get(memberId) as { total_received: number };
+  let paidContributions = 0;
+  let pendingDues = 0;
+  let pendingMonths = 0;
+  for (const c of contribs || []) {
+    const amt = Number(c.amount || 0);
+    if (c.status === "paid") paidContributions += amt;
+    else if (c.status === "pending") {
+      pendingDues += amt;
+      pendingMonths += 1;
+    }
+  }
 
-  return {
-    paidContributions: contrib.paid_amount,
-    pendingDues: contrib.pending_amount,
-    pendingMonths: contrib.pending_months,
-    welfareReceived: welfare.total_received,
-  };
+  const welfareReceived = (disbursements || []).reduce(
+    (s, d) => s + Number(d.amount || 0),
+    0
+  );
+
+  return { paidContributions, pendingDues, pendingMonths, welfareReceived };
 }

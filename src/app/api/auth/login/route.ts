@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import {
   createSession,
   logAudit,
@@ -16,7 +15,6 @@ const loginSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  ensureBootstrapped();
   try {
     const body = await req.json();
     const parsed = loginSchema.safeParse({
@@ -38,29 +36,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const localForm = normalized.replace(/^\+88/, "");
-    const db = getDb();
+    const sb = getSupabaseAdmin();
+    const { data: userRow, error } = await sb
+      .from("users")
+      .select("id, phone, full_name_bn, full_name_en, password_hash, status, language")
+      .eq("phone", normalized)
+      .maybeSingle();
 
-    const userRow = db
-      .prepare(
-        `SELECT id, email, phone, full_name_bn, full_name_en, password_hash, status, language
-         FROM users
-         WHERE phone = ? OR phone = ?`
-      )
-      .get(normalized, localForm) as
-      | {
-          id: number;
-          email: string;
-          phone: string | null;
-          full_name_bn: string;
-          full_name_en: string;
-          password_hash: string;
-          status: string;
-          language: "bn" | "en";
-        }
-      | undefined;
-
-    if (!userRow || !verifyPassword(parsed.data.password, userRow.password_hash)) {
+    if (error || !userRow || !verifyPassword(parsed.data.password, userRow.password_hash)) {
       return NextResponse.json(
         { error: "Invalid phone number or password." },
         { status: 401 }
@@ -80,26 +63,28 @@ export async function POST(req: NextRequest) {
       null;
     const userAgent = req.headers.get("user-agent") || null;
 
-    await createSession(userRow.id, { ip, userAgent });
+    await createSession(Number(userRow.id), { ip, userAgent });
 
-    const roleRows = db
-      .prepare(
-        `SELECT r.name FROM user_roles ur
-         INNER JOIN roles r ON r.id = ur.role_id
-         WHERE ur.user_id = ?`
+    const { data: roleRows } = await sb
+      .from("user_roles")
+      .select("roles(name)")
+      .eq("user_id", userRow.id);
+
+    const roles: RoleName[] = (roleRows || [])
+      .map((r: { roles: { name: string } | { name: string }[] | null }) =>
+        !r.roles ? null : Array.isArray(r.roles) ? r.roles[0]?.name : r.roles.name
       )
-      .all(userRow.id) as Array<{ name: RoleName }>;
-    const roles = roleRows.map((r) => r.name);
+      .filter(Boolean) as RoleName[];
 
-    logAudit({
+    await logAudit({
       actor: {
-        id: userRow.id,
-        email: userRow.email,
+        id: Number(userRow.id),
+        email: userRow.phone || "",
         phone: userRow.phone,
         fullNameBn: userRow.full_name_bn,
         fullNameEn: userRow.full_name_en,
         status: userRow.status,
-        language: userRow.language,
+        language: userRow.language === "en" ? "en" : "bn",
         roles,
         memberId: null,
         membershipId: null,

@@ -1,6 +1,4 @@
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
-import { getLangFromCookie, requirePageAuth } from "@/lib/auth";
+import { getLangFromCookie, getUnreadNotificationCount, requirePageAuth } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
 
@@ -9,18 +7,10 @@ export default async function MemberLayout({
 }: {
   children: React.ReactNode;
 }) {
-  ensureBootstrapped();
   const user = await requirePageAuth();
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
-
-  const unreadCount = (
-    getDb()
-      .prepare(
-        `SELECT COUNT(*) AS cnt FROM notification_recipients WHERE user_id = ? AND is_read = 0`
-      )
-      .get(user.id) as { cnt: number }
-  ).cnt;
+  const unreadCount = await getUnreadNotificationCount(user.id);
 
   const isAdminUser = user.roles.some((r) =>
     ["super_admin", "admin", "committee_member", "accountant"].includes(r)

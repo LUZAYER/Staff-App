@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { getLangFromCookie } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { getFinancialSummary } from "@/lib/finance";
@@ -8,28 +8,34 @@ import { PrintButton } from "@/components/PrintButton";
 export default async function AdminReportsPage() {
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
-  const db = getDb();
-  const summary = getFinancialSummary();
+  const sb = getSupabaseAdmin();
+  const summary = await getFinancialSummary();
 
-  const accounts = db
-    .prepare(
-      `SELECT fa.code, fa.name_bn, fa.name_en, fa.account_type, fa.opening_balance,
-              COALESCE(SUM(jel.debit), 0) AS total_debit,
-              COALESCE(SUM(jel.credit), 0) AS total_credit
-       FROM financial_accounts fa
-       LEFT JOIN journal_entry_lines jel ON jel.account_id = fa.id
-       GROUP BY fa.id
-       ORDER BY fa.code ASC`
-    )
-    .all() as Array<{
-    code: string;
-    name_bn: string;
-    name_en: string;
-    account_type: string;
-    opening_balance: number;
-    total_debit: number;
-    total_credit: number;
-  }>;
+  const [{ data: rawAccounts }, { data: rawLines }] = await Promise.all([
+    sb.from("financial_accounts").select("*").order("code", { ascending: true }),
+    sb.from("journal_entry_lines").select("account_id, debit, credit"),
+  ]);
+
+  const totalsByAcc = new Map<number, { debit: number; credit: number }>();
+  for (const l of rawLines || []) {
+    const id = Number(l.account_id);
+    if (!totalsByAcc.has(id)) totalsByAcc.set(id, { debit: 0, credit: 0 });
+    const entry = totalsByAcc.get(id)!;
+    entry.debit += Number(l.debit || 0);
+    entry.credit += Number(l.credit || 0);
+  }
+
+  const accounts = (rawAccounts || []).map((a) => {
+    const t = totalsByAcc.get(Number(a.id)) || { debit: 0, credit: 0 };
+    return {
+      code: a.code,
+      name_bn: a.name_bn,
+      name_en: a.name_en,
+      account_type: a.account_type,
+      total_debit: t.debit,
+      total_credit: t.credit,
+    };
+  });
 
   const grandDebit = accounts.reduce((s, a) => s + a.total_debit, 0);
   const grandCredit = accounts.reduce((s, a) => s + a.total_credit, 0);
@@ -48,7 +54,6 @@ export default async function AdminReportsPage() {
         <PrintButton label={dict.common.print} />
       </div>
 
-      {/* Income & Expenditure Summary */}
       <div className="card-surface p-6">
         <h3 className="text-base font-bold text-[#14271e] mb-4">
           {lang === "bn" ? "আয়-ব্যয় বিবরণী (সংক্ষিপ্ত)" : "Income & Expenditure Summary"}
@@ -75,7 +80,6 @@ export default async function AdminReportsPage() {
         </div>
       </div>
 
-      {/* Double-Entry Trial Balance */}
       <div className="card-surface overflow-hidden">
         <div className="border-b border-[#dfe4de] px-5 py-4 flex items-center justify-between">
           <h3 className="text-base font-bold text-[#14271e]">
@@ -106,32 +110,18 @@ export default async function AdminReportsPage() {
               {accounts.map((a) => (
                 <tr key={a.code}>
                   <td className="px-4 py-2.5 font-mono text-xs text-[#1b365d]">{a.code}</td>
-                  <td className="px-4 py-2.5 font-medium">
-                    {pickText(lang, a.name_bn, a.name_en)}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs uppercase text-[#5b665f]">
-                    {a.account_type}
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-mono text-xs">
-                    {formatCurrency(a.total_debit, lang)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-mono text-xs">
-                    {formatCurrency(a.total_credit, lang)}
-                  </td>
+                  <td className="px-4 py-2.5 font-medium">{pickText(lang, a.name_bn, a.name_en)}</td>
+                  <td className="px-4 py-2.5 text-xs uppercase text-[#5b665f]">{a.account_type}</td>
+                  <td className="px-4 py-2.5 text-right font-mono text-xs">{formatCurrency(a.total_debit, lang)}</td>
+                  <td className="px-4 py-2.5 text-right font-mono text-xs">{formatCurrency(a.total_credit, lang)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot className="bg-[#f7f8f6] font-bold text-sm border-t-2 border-[#dfe4de]">
               <tr>
-                <td colSpan={3} className="px-4 py-3">
-                  {dict.common.total}
-                </td>
-                <td className="px-4 py-3 text-right font-mono text-[#14452f]">
-                  {formatCurrency(grandDebit, lang)}
-                </td>
-                <td className="px-4 py-3 text-right font-mono text-[#14452f]">
-                  {formatCurrency(grandCredit, lang)}
-                </td>
+                <td colSpan={3} className="px-4 py-3">{dict.common.total}</td>
+                <td className="px-4 py-3 text-right font-mono text-[#14452f]">{formatCurrency(grandDebit, lang)}</td>
+                <td className="px-4 py-3 text-right font-mono text-[#14452f]">{formatCurrency(grandCredit, lang)}</td>
               </tr>
             </tfoot>
           </table>

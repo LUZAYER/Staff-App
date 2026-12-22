@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireApiAuth } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -7,18 +7,21 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
 
   const body = await req.json().catch(() => ({}));
-  const db = getDb();
+  const sb = getSupabaseAdmin();
+  const now = new Date().toISOString();
 
   if (body.all) {
-    db.prepare(
-      `UPDATE notification_recipients SET is_read = 1, read_at = datetime('now')
-       WHERE user_id = ? AND is_read = 0`
-    ).run(auth.user.id);
+    await sb
+      .from("notification_recipients")
+      .update({ is_read: true, read_at: now })
+      .eq("user_id", auth.user.id)
+      .eq("is_read", false);
   } else if (body.notificationId) {
-    db.prepare(
-      `UPDATE notification_recipients SET is_read = 1, read_at = datetime('now')
-       WHERE user_id = ? AND notification_id = ?`
-    ).run(auth.user.id, Number(body.notificationId));
+    await sb
+      .from("notification_recipients")
+      .update({ is_read: true, read_at: now })
+      .eq("user_id", auth.user.id)
+      .eq("notification_id", Number(body.notificationId));
   }
 
   return NextResponse.json({ ok: true });

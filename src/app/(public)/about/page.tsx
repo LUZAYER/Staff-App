@@ -1,14 +1,12 @@
 import { CheckCircle2, ShieldCheck } from "lucide-react";
-import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getSettingsMap } from "@/lib/db";
 import { getLangFromCookie } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 
 export default async function AboutPage() {
-  ensureBootstrapped();
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
-  const settings = getSettingsMap();
+  const settings = await getSettingsMap();
 
   const objectives =
     lang === "bn"
@@ -49,9 +47,9 @@ export default async function AboutPage() {
             </div>
           </div>
           <div>
-            <div className="text-[#5b665f]">{lang === "bn" ? "নিবন্ধন নম্বর" : "Registration No"}</div>
+            <div className="text-[#5b665f]">{lang === "bn" ? "ফোন" : "Phone"}</div>
             <div className="mt-0.5 text-sm font-bold text-[#14271e]">
-              {settings.org_reg_no || "স-১২৮৪৯/ঢাকা"}
+              {settings.org_phone || "+8801517949503"}
             </div>
           </div>
           <div>

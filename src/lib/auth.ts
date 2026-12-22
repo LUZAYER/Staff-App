@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb } from "./db";
+import { getSupabaseAdmin } from "./supabase";
 import type { Lang } from "./utils";
 
 export type RoleName =
@@ -59,27 +59,33 @@ export async function createSession(
   userId: number,
   meta?: { ip?: string | null; userAgent?: string | null }
 ): Promise<string> {
-  const db = getDb();
+  const sb = getSupabaseAdmin();
   const rawToken = crypto.randomBytes(32).toString("base64url");
   const tokenHash = hashSessionToken(rawToken);
   const expiresAt = new Date(
     Date.now() + MAX_AGE_DAYS * 24 * 60 * 60 * 1000
   ).toISOString();
 
-  db.prepare(
-    `INSERT INTO sessions (user_id, token_hash, ip_address, user_agent, expires_at)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(userId, tokenHash, meta?.ip ?? null, meta?.userAgent ?? null, expiresAt);
+  await sb.from("sessions").insert({
+    user_id: userId,
+    token_hash: tokenHash,
+    ip_address: meta?.ip ?? null,
+    user_agent: meta?.userAgent ?? null,
+    expires_at: expiresAt,
+  });
 
-  db.prepare(`UPDATE users SET last_login_at = datetime('now') WHERE id = ?`).run(
-    userId
-  );
+  await sb
+    .from("users")
+    .update({ last_login_at: new Date().toISOString() })
+    .eq("id", userId);
 
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, rawToken, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production" && process.env.FORCE_SECURE_COOKIE === "true",
+    secure:
+      process.env.NODE_ENV === "production" ||
+      process.env.FORCE_SECURE_COOKIE === "true",
     path: "/",
     maxAge: MAX_AGE_DAYS * 24 * 60 * 60,
   });
@@ -91,10 +97,8 @@ export async function destroySession(): Promise<void> {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (token) {
-    const db = getDb();
-    db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(
-      hashSessionToken(token)
-    );
+    const sb = getSupabaseAdmin();
+    await sb.from("sessions").delete().eq("token_hash", hashSessionToken(token));
   }
   cookieStore.delete(COOKIE_NAME);
 }
@@ -105,61 +109,60 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!token) return null;
 
-    const db = getDb();
+    const sb = getSupabaseAdmin();
     const tokenHash = hashSessionToken(token);
 
-    const row = db
-      .prepare(
-        `SELECT u.id, u.email, u.phone, u.full_name_bn, u.full_name_en,
-                u.status, u.language, s.expires_at,
-                m.id AS member_id, m.membership_id
-         FROM sessions s
-         INNER JOIN users u ON u.id = s.user_id
-         LEFT JOIN members m ON m.user_id = u.id AND m.deleted_at IS NULL
-         WHERE s.token_hash = ?`
-      )
-      .get(tokenHash) as
-      | {
-          id: number;
-          email: string;
-          phone: string | null;
-          full_name_bn: string;
-          full_name_en: string;
-          status: string;
-          language: Lang;
-          expires_at: string;
-          member_id: number | null;
-          membership_id: string | null;
-        }
-      | undefined;
+    const { data: sessionRow } = await sb
+      .from("sessions")
+      .select("user_id, expires_at")
+      .eq("token_hash", tokenHash)
+      .maybeSingle();
 
-    if (!row) return null;
-    if (new Date(row.expires_at).getTime() < Date.now()) {
-      db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(tokenHash);
+    if (!sessionRow) return null;
+    if (new Date(sessionRow.expires_at).getTime() < Date.now()) {
+      await sb.from("sessions").delete().eq("token_hash", tokenHash);
       return null;
     }
-    if (row.status !== "active") return null;
 
-    const roleRows = db
-      .prepare(
-        `SELECT r.name
-         FROM user_roles ur
-         INNER JOIN roles r ON r.id = ur.role_id
-         WHERE ur.user_id = ?`
-      )
-      .all(row.id) as Array<{ name: RoleName }>;
+    const { data: userRow } = await sb
+      .from("users")
+      .select("id, phone, full_name_bn, full_name_en, status, language")
+      .eq("id", sessionRow.user_id)
+      .maybeSingle();
+
+    if (!userRow || userRow.status !== "active") return null;
+
+    const [{ data: roleRows }, { data: memberRow }] = await Promise.all([
+      sb
+        .from("user_roles")
+        .select("roles(name)")
+        .eq("user_id", userRow.id),
+      sb
+        .from("members")
+        .select("id, membership_id")
+        .eq("user_id", userRow.id)
+        .is("deleted_at", null)
+        .maybeSingle(),
+    ]);
+
+    const roles: RoleName[] = (roleRows || [])
+      .map((r: { roles: { name: string } | { name: string }[] | null }) => {
+        if (!r.roles) return null;
+        return Array.isArray(r.roles) ? r.roles[0]?.name : r.roles.name;
+      })
+      .filter(Boolean) as RoleName[];
 
     return {
-      id: row.id,
-      email: row.email,
-      phone: row.phone,
-      fullNameBn: row.full_name_bn,
-      fullNameEn: row.full_name_en,
-      status: row.status,
-      language: row.language === "en" ? "en" : "bn",
-      roles: roleRows.map((r) => r.name),
-      memberId: row.member_id ?? null,
-      membershipId: row.membership_id ?? null,
+      id: Number(userRow.id),
+      email: userRow.phone || "",
+      phone: userRow.phone,
+      fullNameBn: userRow.full_name_bn,
+      fullNameEn: userRow.full_name_en,
+      status: userRow.status,
+      language: userRow.language === "en" ? "en" : "bn",
+      roles,
+      memberId: memberRow?.id ? Number(memberRow.id) : null,
+      membershipId: memberRow?.membership_id ?? null,
     };
   } catch {
     return null;
@@ -216,34 +219,31 @@ export async function requireApiRole(
   return res;
 }
 
-export function logAudit(params: {
+export async function logAudit(params: {
   actor?: AuthUser | null;
   action: string;
   entityType: string;
   entityId?: string | number | null;
   details?: Record<string, unknown>;
   ip?: string | null;
-}): void {
+}): Promise<void> {
   try {
-    const db = getDb();
-    db.prepare(
-      `INSERT INTO audit_logs (actor_user_id, actor_email, action, entity_type, entity_id, details_json, ip_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      params.actor?.id ?? null,
-      params.actor?.email ?? null,
-      params.action,
-      params.entityType,
-      params.entityId != null ? String(params.entityId) : null,
-      params.details ? JSON.stringify(params.details) : null,
-      params.ip ?? null
-    );
+    const sb = getSupabaseAdmin();
+    await sb.from("audit_logs").insert({
+      actor_user_id: params.actor?.id ?? null,
+      actor_phone: params.actor?.phone ?? null,
+      action: params.action,
+      entity_type: params.entityType,
+      entity_id: params.entityId != null ? String(params.entityId) : null,
+      details_json: params.details ?? null,
+      ip_address: params.ip ?? null,
+    });
   } catch (err) {
     console.error("Failed to write audit log:", err);
   }
 }
 
-export function createNotification(params: {
+export async function createNotification(params: {
   type:
     | "announcement"
     | "notice"
@@ -261,45 +261,62 @@ export function createNotification(params: {
   isBroadcast?: boolean;
   recipientUserIds?: number[];
   createdBy?: number | null;
-}): number {
-  const db = getDb();
-  const res = db
-    .prepare(
-      `INSERT INTO notifications (type, title_bn, title_en, message_bn, message_en, link_url, is_broadcast, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
-      params.type,
-      params.titleBn,
-      params.titleEn,
-      params.messageBn,
-      params.messageEn,
-      params.linkUrl ?? null,
-      params.isBroadcast ? 1 : 0,
-      params.createdBy ?? null
-    );
-  const notificationId = Number(res.lastInsertRowid);
+}): Promise<number | null> {
+  try {
+    const sb = getSupabaseAdmin();
+    const { data: notif, error } = await sb
+      .from("notifications")
+      .insert({
+        type: params.type,
+        title_bn: params.titleBn,
+        title_en: params.titleEn,
+        message_bn: params.messageBn,
+        message_en: params.messageEn,
+        link_url: params.linkUrl ?? null,
+        is_broadcast: Boolean(params.isBroadcast),
+        created_by: params.createdBy ?? null,
+      })
+      .select("id")
+      .single();
 
-  if (params.isBroadcast) {
-    const users = db
-      .prepare(`SELECT id FROM users WHERE status = 'active'`)
-      .all() as Array<{ id: number }>;
-    const insertRecip = db.prepare(
-      `INSERT OR IGNORE INTO notification_recipients (notification_id, user_id) VALUES (?, ?)`
-    );
-    for (const u of users) {
-      insertRecip.run(notificationId, u.id);
+    if (error || !notif) return null;
+
+    let recipients: number[] = [];
+    if (params.isBroadcast) {
+      const { data: users } = await sb
+        .from("users")
+        .select("id")
+        .eq("status", "active");
+      recipients = (users || []).map((u) => Number(u.id));
+    } else if (params.recipientUserIds?.length) {
+      recipients = params.recipientUserIds;
     }
-  } else if (params.recipientUserIds && params.recipientUserIds.length > 0) {
-    const insertRecip = db.prepare(
-      `INSERT OR IGNORE INTO notification_recipients (notification_id, user_id) VALUES (?, ?)`
-    );
-    for (const uid of params.recipientUserIds) {
-      insertRecip.run(notificationId, uid);
+
+    if (recipients.length > 0) {
+      await sb.from("notification_recipients").upsert(
+        recipients.map((uid) => ({ notification_id: notif.id, user_id: uid })),
+        { onConflict: "notification_id,user_id", ignoreDuplicates: true }
+      );
     }
+
+    return Number(notif.id);
+  } catch {
+    return null;
   }
+}
 
-  return notificationId;
+export async function getUnreadNotificationCount(userId: number): Promise<number> {
+  try {
+    const sb = getSupabaseAdmin();
+    const { count } = await sb
+      .from("notification_recipients")
+      .select("*", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("is_read", false);
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 export async function getLangFromCookie(): Promise<Lang> {

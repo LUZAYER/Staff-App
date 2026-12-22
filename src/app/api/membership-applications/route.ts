@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { createNotification, requireApiRole } from "@/lib/auth";
 import { generateRefCode } from "@/lib/utils";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
@@ -23,86 +22,62 @@ const appSchema = z.object({
 });
 
 export async function GET() {
-  ensureBootstrapped();
   const auth = await requireApiRole(["super_admin", "admin", "committee_member"]);
   if (auth.error) return auth.error;
-
-  const items = getDb()
-    .prepare(
-      `SELECT a.*, d.name_bn AS department_name_bn, d.name_en AS department_name_en
-       FROM membership_applications a
-       LEFT JOIN departments d ON d.id = a.department_id
-       ORDER BY a.created_at DESC`
-    )
-    .all();
-
-  return NextResponse.json({ items });
+  const { data } = await getSupabaseAdmin()
+    .from("membership_applications")
+    .select("*, departments(name_bn, name_en)")
+    .order("created_at", { ascending: false });
+  return NextResponse.json({ items: data || [] });
 }
 
 export async function POST(req: NextRequest) {
-  ensureBootstrapped();
   const body = await req.json();
   const parsed = appSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Please complete all required fields." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Please complete all required fields." }, { status: 400 });
   }
   const d = parsed.data;
   const phone = normalizePhone(d.phone);
   if (!isValidBdPhone(phone)) {
-    return NextResponse.json(
-      { error: "Please provide a valid Bangladeshi phone number." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Please provide a valid Bangladeshi phone number." }, { status: 400 });
   }
+
   const appCode = generateRefCode("APP");
-  const db = getDb();
-
-  const res = db
-    .prepare(
-      `INSERT INTO membership_applications
-       (app_code, full_name_bn, full_name_en, guardian_name, employee_id, designation,
-        department_id, workplace, phone, email, present_address, permanent_address,
-        nominee_name, nominee_relation, emergency_contact, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, 'submitted')`
-    )
-    .run(
-      appCode,
-      d.fullNameBn,
-      d.fullNameEn,
-      d.guardianName || null,
-      d.employeeId || null,
-      d.designation,
-      d.departmentId || null,
-      d.workplace || null,
+  const sb = getSupabaseAdmin();
+  const { data: inserted, error } = await sb
+    .from("membership_applications")
+    .insert({
+      app_code: appCode,
+      full_name_bn: d.fullNameBn,
+      full_name_en: d.fullNameEn,
+      guardian_name: d.guardianName || null,
+      employee_id: d.employeeId || null,
+      designation: d.designation,
+      department_id: d.departmentId || null,
+      workplace: d.workplace || null,
       phone,
-      d.presentAddress || null,
-      d.permanentAddress || null,
-      d.nomineeName || null,
-      d.nomineeRelation || null,
-      d.emergencyContact || null
-    );
+      present_address: d.presentAddress || null,
+      permanent_address: d.permanentAddress || null,
+      nominee_name: d.nomineeName || null,
+      nominee_relation: d.nomineeRelation || null,
+      emergency_contact: d.emergencyContact || null,
+      status: "submitted",
+    })
+    .select("id")
+    .single();
 
-  const adminUsers = db
-    .prepare(
-      `SELECT DISTINCT u.id FROM users u
-       INNER JOIN user_roles ur ON ur.user_id = u.id
-       INNER JOIN roles r ON r.id = ur.role_id
-       WHERE r.name IN ('super_admin', 'admin')`
-    )
-    .all() as Array<{ id: number }>;
+  if (error || !inserted) return NextResponse.json({ error: error?.message || "Failed" }, { status: 400 });
 
-  createNotification({
+  await createNotification({
     type: "system",
     titleBn: `নতুন সদস্যপদ আবেদন (${appCode})`,
     titleEn: `New Membership Application (${appCode})`,
     messageBn: `${d.fullNameBn} (${phone}) সদস্যপদের জন্য আবেদন করেছেন।`,
     messageEn: `${d.fullNameEn} (${phone}) submitted a membership application.`,
     linkUrl: "/admin/members",
-    recipientUserIds: adminUsers.map((u) => u.id),
+    isBroadcast: false,
   });
 
-  return NextResponse.json({ id: Number(res.lastInsertRowid), appCode }, { status: 201 });
+  return NextResponse.json({ id: inserted.id, appCode }, { status: 201 });
 }

@@ -1,16 +1,21 @@
 import { NextResponse } from "next/server";
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 
 export async function GET() {
-  ensureBootstrapped();
-  const db = getDb();
-  const members = (db.prepare(`SELECT COUNT(*) AS cnt FROM members WHERE deleted_at IS NULL`).get() as { cnt: number }).cnt;
-  const posts = (db.prepare(`SELECT COUNT(*) AS cnt FROM news_posts`).get() as { cnt: number }).cnt;
-  const transactions = (db.prepare(`SELECT COUNT(*) AS cnt FROM transactions`).get() as { cnt: number }).cnt;
+  const sb = getSupabaseAdmin();
+  const [m, p, t] = await Promise.all([
+    sb.from("members").select("*", { count: "exact", head: true }).is("deleted_at", null),
+    sb.from("news_posts").select("*", { count: "exact", head: true }),
+    sb.from("transactions").select("*", { count: "exact", head: true }),
+  ]);
+
   return NextResponse.json({
     status: "ok",
-    database: "sqlite",
-    counts: { members, posts, transactions },
+    database: "supabase-postgresql",
+    counts: {
+      members: m.count ?? 0,
+      posts: p.count ?? 0,
+      transactions: t.count ?? 0,
+    },
   });
 }

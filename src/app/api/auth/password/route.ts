@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import {
   hashPassword,
   logAudit,
@@ -26,10 +26,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const db = getDb();
-  const row = db
-    .prepare(`SELECT password_hash FROM users WHERE id = ?`)
-    .get(auth.user.id) as { password_hash: string } | undefined;
+  const sb = getSupabaseAdmin();
+  const { data: row } = await sb
+    .from("users")
+    .select("password_hash")
+    .eq("id", auth.user.id)
+    .maybeSingle();
 
   if (!row || !verifyPassword(parsed.data.currentPassword, row.password_hash)) {
     return NextResponse.json(
@@ -38,11 +40,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  db.prepare(
-    `UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?`
-  ).run(hashPassword(parsed.data.newPassword), auth.user.id);
+  await sb
+    .from("users")
+    .update({ password_hash: hashPassword(parsed.data.newPassword), updated_at: new Date().toISOString() })
+    .eq("id", auth.user.id);
 
-  logAudit({
+  await logAudit({
     actor: auth.user,
     action: "AUTH_PASSWORD_CHANGED",
     entityType: "user",

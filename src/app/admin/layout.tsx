@@ -1,6 +1,4 @@
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
-import { ADMIN_ROLES, getLangFromCookie, requirePageRole } from "@/lib/auth";
+import { ADMIN_ROLES, getLangFromCookie, getUnreadNotificationCount, requirePageRole } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
 
@@ -9,18 +7,10 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  ensureBootstrapped();
   const user = await requirePageRole(ADMIN_ROLES);
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
-
-  const unreadCount = (
-    getDb()
-      .prepare(
-        `SELECT COUNT(*) AS cnt FROM notification_recipients WHERE user_id = ? AND is_read = 0`
-      )
-      .get(user.id) as { cnt: number }
-  ).cnt;
+  const unreadCount = await getUnreadNotificationCount(user.id);
 
   const navItems: NavItem[] = [
     { href: "/admin", label: dict.admin.overview, icon: "dashboard" },

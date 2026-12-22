@@ -1,14 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
-import {
-  createNotification,
-  getCurrentUser,
-  hasRole,
-  logAudit,
-  requireApiRole,
-} from "@/lib/auth";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { createNotification, getCurrentUser, hasRole, logAudit, requireApiRole } from "@/lib/auth";
 import { slugify } from "@/lib/utils";
 
 const postSchema = z.object({
@@ -31,76 +24,75 @@ const postSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  ensureBootstrapped();
-  const db = getDb();
+  const sb = getSupabaseAdmin();
   const { searchParams } = new URL(req.url);
   const category = searchParams.get("category") || "";
   const q = (searchParams.get("q") || "").trim();
   const scope = searchParams.get("scope") || "public";
   const page = Math.max(1, Number(searchParams.get("page") || 1));
   const limit = Math.min(50, Math.max(1, Number(searchParams.get("limit") || 10)));
-  const offset = (page - 1) * limit;
+  const from = (page - 1) * limit;
+  const to = from + limit - 1;
 
   const user = await getCurrentUser();
   const canViewAll = scope === "admin" && hasRole(user, ["super_admin", "admin", "committee_member"]);
 
-  const where: string[] = [];
-  const params: Array<string | number> = [];
+  const { data: categories } = await sb
+    .from("news_categories")
+    .select("*")
+    .order("sort_order", { ascending: true });
+
+  let query = sb
+    .from("news_posts")
+    .select("*, news_categories!inner(slug, name_bn, name_en, badge_color)", { count: "exact" });
 
   if (!canViewAll) {
-    where.push("p.status = 'published'");
-    where.push("(p.expires_at IS NULL OR p.expires_at = '' OR datetime(p.expires_at) >= datetime('now'))");
+    query = query.eq("status", "published");
   }
   if (category && category !== "all") {
-    where.push("c.slug = ?");
-    params.push(category);
+    query = query.eq("news_categories.slug", category);
   }
   if (q) {
-    where.push("(p.title_bn LIKE ? OR p.title_en LIKE ? OR p.excerpt_bn LIKE ? OR p.excerpt_en LIKE ?)");
-    const like = `%${q}%`;
-    params.push(like, like, like, like);
+    query = query.or(
+      `title_bn.ilike.%${q}%,title_en.ilike.%${q}%,excerpt_bn.ilike.%${q}%,excerpt_en.ilike.%${q}%`
+    );
   }
 
-  const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  const { data: rawItems, count } = await query
+    .order("is_pinned", { ascending: false })
+    .order("is_urgent", { ascending: false })
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .range(from, to);
 
-  const totalRow = db
-    .prepare(
-      `SELECT COUNT(*) AS cnt FROM news_posts p INNER JOIN news_categories c ON c.id = p.category_id ${whereSql}`
-    )
-    .get(...params) as { cnt: number };
+  const items = (rawItems || []).map((p) => {
+    const cat = Array.isArray(p.news_categories) ? p.news_categories[0] : p.news_categories;
+    return {
+      ...p,
+      is_pinned: p.is_pinned ? 1 : 0,
+      is_featured: p.is_featured ? 1 : 0,
+      is_urgent: p.is_urgent ? 1 : 0,
+      category_slug: cat?.slug || "",
+      category_name_bn: cat?.name_bn || "",
+      category_name_en: cat?.name_en || "",
+      category_color: cat?.badge_color || "navy",
+    };
+  });
 
-  const items = db
-    .prepare(
-      `SELECT p.*, c.slug AS category_slug, c.name_bn AS category_name_bn, c.name_en AS category_name_en,
-              c.badge_color AS category_color,
-              u.full_name_bn AS author_name_bn, u.full_name_en AS author_name_en
-       FROM news_posts p
-       INNER JOIN news_categories c ON c.id = p.category_id
-       LEFT JOIN users u ON u.id = p.author_id
-       ${whereSql}
-       ORDER BY p.is_pinned DESC, p.is_urgent DESC, COALESCE(p.published_at, p.created_at) DESC
-       LIMIT ? OFFSET ?`
-    )
-    .all(...params, limit, offset);
-
-  const categories = db
-    .prepare(`SELECT * FROM news_categories ORDER BY sort_order ASC`)
-    .all();
-
+  const total = count ?? items.length;
   return NextResponse.json({
     items,
-    categories,
+    categories: categories || [],
     pagination: {
       page,
       limit,
-      total: totalRow.cnt,
-      totalPages: Math.max(1, Math.ceil(totalRow.cnt / limit)),
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     },
   });
 }
 
 export async function POST(req: NextRequest) {
-  ensureBootstrapped();
   const auth = await requireApiRole(["super_admin", "admin"]);
   if (auth.error) return auth.error;
 
@@ -113,13 +105,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const db = getDb();
+  const sb = getSupabaseAdmin();
   const d = parsed.data;
   const baseSlug = slugify(d.titleEn);
-  const existingSlug = db
-    .prepare(`SELECT id FROM news_posts WHERE slug = ?`)
-    .get(baseSlug);
-  const slug = existingSlug ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug;
+  const { data: existing } = await sb.from("news_posts").select("id").eq("slug", baseSlug).maybeSingle();
+  const slug = existing ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug;
 
   const publishedAt =
     d.status === "published"
@@ -128,39 +118,37 @@ export async function POST(req: NextRequest) {
       ? d.publishedAt || null
       : null;
 
-  const res = db
-    .prepare(
-      `INSERT INTO news_posts
-       (slug, category_id, title_bn, title_en, excerpt_bn, excerpt_en, content_bn, content_en,
-        cover_image, author_id, author_designation_bn, author_designation_en, status,
-        is_featured, is_pinned, is_urgent, published_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
+  const { data: inserted, error } = await sb
+    .from("news_posts")
+    .insert({
       slug,
-      d.categoryId,
-      d.titleBn,
-      d.titleEn,
-      d.excerptBn,
-      d.excerptEn,
-      d.contentBn,
-      d.contentEn,
-      d.coverImage || null,
-      auth.user.id,
-      d.authorDesignationBn || "প্রশাসক",
-      d.authorDesignationEn || "Administrator",
-      d.status,
-      d.isFeatured ? 1 : 0,
-      d.isPinned ? 1 : 0,
-      d.isUrgent ? 1 : 0,
-      publishedAt,
-      d.expiresAt || null
-    );
+      category_id: d.categoryId,
+      title_bn: d.titleBn,
+      title_en: d.titleEn,
+      excerpt_bn: d.excerptBn,
+      excerpt_en: d.excerptEn,
+      content_bn: d.contentBn,
+      content_en: d.contentEn,
+      cover_image: d.coverImage || null,
+      author_id: auth.user.id,
+      author_designation_bn: d.authorDesignationBn || "প্রশাসক",
+      author_designation_en: d.authorDesignationEn || "Administrator",
+      status: d.status,
+      is_featured: d.isFeatured,
+      is_pinned: d.isPinned,
+      is_urgent: d.isUrgent,
+      published_at: publishedAt,
+      expires_at: d.expiresAt || null,
+    })
+    .select("id")
+    .single();
 
-  const postId = Number(res.lastInsertRowid);
+  if (error || !inserted) {
+    return NextResponse.json({ error: error?.message || "Failed to create post" }, { status: 400 });
+  }
 
   if (d.status === "published") {
-    createNotification({
+    await createNotification({
       type: d.isUrgent ? "emergency" : "announcement",
       titleBn: d.titleBn,
       titleEn: d.titleEn,
@@ -172,13 +160,13 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  logAudit({
+  await logAudit({
     actor: auth.user,
     action: "NEWS_POST_CREATED",
     entityType: "news_post",
-    entityId: postId,
+    entityId: inserted.id,
     details: { slug, status: d.status, isUrgent: d.isUrgent },
   });
 
-  return NextResponse.json({ id: postId, slug }, { status: 201 });
+  return NextResponse.json({ id: inserted.id, slug }, { status: 201 });
 }

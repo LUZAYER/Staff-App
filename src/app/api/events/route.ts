@@ -1,20 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { createNotification, logAudit, requireApiRole } from "@/lib/auth";
 
 const eventSchema = z.object({
   titleBn: z.string().min(2),
   titleEn: z.string().min(2),
-  eventType: z.enum([
-    "general_meeting",
-    "committee_meeting",
-    "welfare_program",
-    "social_event",
-    "training",
-    "other",
-  ]),
+  eventType: z.enum(["general_meeting", "committee_meeting", "welfare_program", "social_event", "training", "other"]),
   descriptionBn: z.string().min(2),
   descriptionEn: z.string().min(2),
   agendaBn: z.string().optional().nullable(),
@@ -28,56 +20,51 @@ const eventSchema = z.object({
 });
 
 export async function GET() {
-  ensureBootstrapped();
-  const items = getDb()
-    .prepare(`SELECT * FROM events ORDER BY start_at ASC`)
-    .all();
-  return NextResponse.json({ items });
+  const { data } = await getSupabaseAdmin()
+    .from("events")
+    .select("*")
+    .order("start_at", { ascending: true });
+  return NextResponse.json({ items: data || [] });
 }
 
 export async function POST(req: NextRequest) {
-  ensureBootstrapped();
   const auth = await requireApiRole(["super_admin", "admin", "committee_member"]);
   if (auth.error) return auth.error;
 
   const body = await req.json();
   const parsed = eventSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid event data" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid event data" }, { status: 400 });
   }
 
   const d = parsed.data;
-  const res = getDb()
-    .prepare(
-      `INSERT INTO events
-       (title_bn, title_en, event_type, description_bn, description_en, agenda_bn, agenda_en,
-        location_bn, location_en, start_at, end_at, is_public, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
-      d.titleBn,
-      d.titleEn,
-      d.eventType,
-      d.descriptionBn,
-      d.descriptionEn,
-      d.agendaBn || null,
-      d.agendaEn || null,
-      d.locationBn,
-      d.locationEn,
-      d.startAt,
-      d.endAt || null,
-      d.isPublic ? 1 : 0,
-      d.status,
-      auth.user.id
-    );
+  const { data: inserted, error } = await getSupabaseAdmin()
+    .from("events")
+    .insert({
+      title_bn: d.titleBn,
+      title_en: d.titleEn,
+      event_type: d.eventType,
+      description_bn: d.descriptionBn,
+      description_en: d.descriptionEn,
+      agenda_bn: d.agendaBn || null,
+      agenda_en: d.agendaEn || null,
+      location_bn: d.locationBn,
+      location_en: d.locationEn,
+      start_at: d.startAt,
+      end_at: d.endAt || null,
+      is_public: d.isPublic,
+      status: d.status,
+      created_by: auth.user.id,
+    })
+    .select("id")
+    .single();
 
-  const eventId = Number(res.lastInsertRowid);
+  if (error || !inserted) {
+    return NextResponse.json({ error: error?.message || "Failed to create event" }, { status: 400 });
+  }
 
   if (d.isPublic && d.status === "upcoming") {
-    createNotification({
+    await createNotification({
       type: d.eventType.includes("meeting") ? "meeting" : "event",
       titleBn: d.titleBn,
       titleEn: d.titleEn,
@@ -89,13 +76,6 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  logAudit({
-    actor: auth.user,
-    action: "EVENT_CREATED",
-    entityType: "event",
-    entityId: eventId,
-    details: { titleEn: d.titleEn, startAt: d.startAt },
-  });
-
-  return NextResponse.json({ id: eventId }, { status: 201 });
+  await logAudit({ actor: auth.user, action: "EVENT_CREATED", entityType: "event", entityId: inserted.id, details: { titleEn: d.titleEn } });
+  return NextResponse.json({ id: inserted.id }, { status: 201 });
 }

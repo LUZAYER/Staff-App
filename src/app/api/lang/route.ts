@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
@@ -16,9 +16,7 @@ export async function POST(req: NextRequest) {
 
   const user = await getCurrentUser();
   if (user) {
-    getDb()
-      .prepare(`UPDATE users SET language = ? WHERE id = ?`)
-      .run(lang, user.id);
+    await getSupabaseAdmin().from("users").update({ language: lang }).eq("id", user.id);
   }
 
   return NextResponse.json({ lang });

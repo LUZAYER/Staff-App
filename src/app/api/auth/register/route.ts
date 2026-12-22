@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb, withTransaction } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { createSession, hashPassword, logAudit } from "@/lib/auth";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 
@@ -22,7 +21,6 @@ const registerSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  ensureBootstrapped();
   try {
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);
@@ -42,12 +40,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const localPhone = phone.replace(/^\+88/, "");
-    const db = getDb();
+    const sb = getSupabaseAdmin();
+    const { data: existing } = await sb
+      .from("users")
+      .select("id")
+      .eq("phone", phone)
+      .maybeSingle();
 
-    const existing = db
-      .prepare(`SELECT id FROM users WHERE phone = ? OR phone = ?`)
-      .get(phone, localPhone);
     if (existing) {
       return NextResponse.json(
         { error: "An account with this phone number already exists." },
@@ -55,81 +54,71 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Internal synthetic unique key for legacy SQLite email column (never shown to users)
-    const internalKey = `${phone.replace("+", "")}@phone.sks.local`;
+    const { data: newUser, error: uErr } = await sb
+      .from("users")
+      .insert({
+        phone,
+        full_name_bn: d.fullNameBn.trim(),
+        full_name_en: d.fullNameEn.trim(),
+        password_hash: hashPassword(d.password),
+        status: "active",
+        language: "bn",
+      })
+      .select("id")
+      .single();
 
-    const created = withTransaction((txDb) => {
-      const uRes = txDb
-        .prepare(
-          `INSERT INTO users (email, phone, full_name_bn, full_name_en, password_hash, status, language)
-           VALUES (?, ?, ?, ?, ?, 'active', 'bn')`
-        )
-        .run(
-          internalKey,
-          phone,
-          d.fullNameBn.trim(),
-          d.fullNameEn.trim(),
-          hashPassword(d.password)
-        );
-      const userId = Number(uRes.lastInsertRowid);
+    if (uErr || !newUser) {
+      throw new Error(uErr?.message || "Failed to create user account.");
+    }
 
-      const memberRole = txDb
-        .prepare(`SELECT id FROM roles WHERE name = 'member'`)
-        .get() as { id: number };
-      txDb
-        .prepare(`INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)`)
-        .run(userId, memberRole.id);
+    const { data: memberRole } = await sb
+      .from("roles")
+      .select("id")
+      .eq("name", "member")
+      .single();
 
-      const countRow = txDb
-        .prepare(`SELECT COUNT(*) AS cnt FROM members`)
-        .get() as { cnt: number };
-      const membershipId = `SKS-${new Date().getFullYear()}-${String(countRow.cnt + 1).padStart(3, "0")}`;
+    if (memberRole) {
+      await sb.from("user_roles").insert({ user_id: newUser.id, role_id: memberRole.id });
+    }
 
-      txDb
-        .prepare(
-          `INSERT INTO members
-           (user_id, membership_id, employee_id, full_name_bn, full_name_en, guardian_name,
-            designation_bn, designation_en, department_id, workplace, phone,
-            present_address, joining_date, membership_category, status,
-            emergency_contact_phone, nominee_name, nominee_relation)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular', 'active', ?, ?, ?)`
-        )
-        .run(
-          userId,
-          membershipId,
-          d.employeeId?.trim() || null,
-          d.fullNameBn.trim(),
-          d.fullNameEn.trim(),
-          d.guardianName?.trim() || null,
-          d.designation.trim(),
-          d.designation.trim(),
-          d.departmentId || null,
-          d.workplace?.trim() || null,
-          phone,
-          d.presentAddress?.trim() || null,
-          new Date().toISOString().slice(0, 10),
-          d.emergencyContact?.trim() || null,
-          d.nomineeName?.trim() || null,
-          d.nomineeRelation?.trim() || null
-        );
+    const { count } = await sb.from("members").select("*", { count: "exact", head: true });
+    const membershipId = `SKS-${new Date().getFullYear()}-${String((count ?? 0) + 1).padStart(3, "0")}`;
 
-      return { userId, membershipId };
+    await sb.from("members").insert({
+      user_id: newUser.id,
+      membership_id: membershipId,
+      employee_id: d.employeeId?.trim() || null,
+      full_name_bn: d.fullNameBn.trim(),
+      full_name_en: d.fullNameEn.trim(),
+      guardian_name: d.guardianName?.trim() || null,
+      designation_bn: d.designation.trim(),
+      designation_en: d.designation.trim(),
+      department_id: d.departmentId || null,
+      workplace: d.workplace?.trim() || null,
+      phone,
+      present_address: d.presentAddress?.trim() || null,
+      joining_date: new Date().toISOString().slice(0, 10),
+      membership_category: "regular",
+      status: "active",
+      emergency_contact_phone: d.emergencyContact?.trim() || null,
+      nominee_name: d.nomineeName?.trim() || null,
+      nominee_relation: d.nomineeRelation?.trim() || null,
     });
 
-    await createSession(created.userId, {
+    await createSession(Number(newUser.id), {
       ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
       userAgent: req.headers.get("user-agent") || null,
     });
 
-    logAudit({
+    await logAudit({
       action: "AUTH_REGISTERED",
       entityType: "user",
-      entityId: created.userId,
-      details: { phone, membershipId: created.membershipId },
+      entityId: newUser.id,
+      details: { phone, membershipId },
     });
 
     return NextResponse.json(
-      { ok: true, membershipId: created.membershipId, redirectTo: "/member" },
+      { ok: true, membershipId, redirectTo: "/member" },
       { status: 201 }
     );
   } catch (err) {

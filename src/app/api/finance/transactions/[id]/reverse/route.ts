@@ -9,14 +9,13 @@ export async function POST(
   const auth = await requireApiRole(["super_admin", "accountant"]);
   if (auth.error) return auth.error;
 
-  const { id } = await context.params;
-  const txId = Number(id);
+  const txId = Number((await context.params).id);
   const body = await req.json().catch(() => ({}));
   const reason = String(body?.reason || "Administrative adjustment / correction").trim();
 
   try {
-    const result = reverseFinancialTransaction(txId, reason, auth.user.id);
-    logAudit({
+    const result = await reverseFinancialTransaction(txId, reason, auth.user.id);
+    await logAudit({
       actor: auth.user,
       action: "TRANSACTION_REVERSED",
       entityType: "transaction",
@@ -25,9 +24,6 @@ export async function POST(
     });
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to reverse transaction" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Failed to reverse transaction" }, { status: 400 });
   }
 }

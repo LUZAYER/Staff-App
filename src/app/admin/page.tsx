@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { getLangFromCookie } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { getFinancialSummary, getMonthlyTrend } from "@/lib/finance";
@@ -10,190 +10,151 @@ import { StatusBadge } from "@/components/StatusBadge";
 export default async function AdminOverviewPage() {
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
-  const db = getDb();
+  const sb = getSupabaseAdmin();
 
-  const totalMembers = (
-    db
-      .prepare(`SELECT COUNT(*) AS cnt FROM members WHERE deleted_at IS NULL`)
-      .get() as { cnt: number }
-  ).cnt;
-  const activeMembers = (
-    db
-      .prepare(
-        `SELECT COUNT(*) AS cnt FROM members WHERE deleted_at IS NULL AND status = 'active'`
-      )
-      .get() as { cnt: number }
-  ).cnt;
-  const pendingJoinApps = (
-    db
-      .prepare(
-        `SELECT COUNT(*) AS cnt FROM membership_applications WHERE status IN ('submitted', 'under_review')`
-      )
-      .get() as { cnt: number }
-  ).cnt;
-  const pendingWelfare = (
-    db
-      .prepare(
-        `SELECT COUNT(*) AS cnt FROM welfare_applications WHERE status IN ('submitted', 'under_review', 'info_required')`
-      )
-      .get() as { cnt: number }
-  ).cnt;
-  const upcomingEvents = (
-    db
-      .prepare(`SELECT COUNT(*) AS cnt FROM events WHERE status = 'upcoming'`)
-      .get() as { cnt: number }
-  ).cnt;
+  const [
+    totalMembersRes,
+    activeMembersRes,
+    pendingJoinRes,
+    pendingWelfareRes,
+    upcomingEventsRes,
+    welfareAllRes,
+    recentTxRes,
+    latestPostsRes,
+    finance,
+    monthlyTrend,
+  ] = await Promise.all([
+    sb.from("members").select("*", { count: "exact", head: true }).is("deleted_at", null),
+    sb.from("members").select("*", { count: "exact", head: true }).is("deleted_at", null).eq("status", "active"),
+    sb.from("membership_applications").select("*", { count: "exact", head: true }).in("status", ["submitted", "under_review"]),
+    sb.from("welfare_applications").select("*", { count: "exact", head: true }).in("status", ["submitted", "under_review", "info_required"]),
+    sb.from("events").select("*", { count: "exact", head: true }).eq("status", "upcoming"),
+    sb.from("welfare_applications").select("status"),
+    sb
+      .from("transactions")
+      .select("id, ref_id, tx_date, tx_type, amount, status, transaction_categories(name_bn, name_en)")
+      .order("tx_date", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(6),
+    sb
+      .from("news_posts")
+      .select("id, slug, title_bn, title_en, status, published_at, created_at")
+      .order("created_at", { ascending: false })
+      .limit(5),
+    getFinancialSummary(),
+    getMonthlyTrend(6),
+  ]);
 
-  const finance = getFinancialSummary();
-  const monthlyTrend = getMonthlyTrend(6);
+  const statusCounts = new Map<string, number>();
+  for (const w of welfareAllRes.data || []) {
+    const s = String(w.status);
+    statusCounts.set(s, (statusCounts.get(s) || 0) + 1);
+  }
+  const welfareBreakdown = Array.from(statusCounts.entries()).map(([status, count]) => ({
+    status,
+    count,
+  }));
 
-  const welfareBreakdown = (
-    db
-      .prepare(
-        `SELECT status, COUNT(*) AS count FROM welfare_applications GROUP BY status`
-      )
-      .all() as Array<{ status: string; count: number }>
-  ).map((r) => ({ status: String(r.status), count: Number(r.count) }));
-
-  const recentTransactions = db
-    .prepare(
-      `SELECT t.id, t.ref_id, t.tx_date, t.tx_type, t.amount, t.status,
-              c.name_bn AS cat_bn, c.name_en AS cat_en
-       FROM transactions t
-       INNER JOIN transaction_categories c ON c.id = t.category_id
-       ORDER BY t.tx_date DESC, t.id DESC
-       LIMIT 6`
-    )
-    .all() as Array<{
+  const recentTransactions = (recentTxRes.data || []) as Array<{
     id: number;
     ref_id: string;
     tx_date: string;
     tx_type: string;
     amount: number;
     status: string;
-    cat_bn: string;
-    cat_en: string;
+    transaction_categories: { name_bn: string; name_en: string } | { name_bn: string; name_en: string }[] | null;
   }>;
-
-  const latestPosts = db
-    .prepare(
-      `SELECT id, slug, title_bn, title_en, status, published_at, created_at
-       FROM news_posts ORDER BY created_at DESC LIMIT 5`
-    )
-    .all() as Array<{
-    id: number;
-    slug: string;
-    title_bn: string;
-    title_en: string;
-    status: string;
-    published_at: string | null;
-    created_at: string;
-  }>;
+  const latestPosts = latestPostsRes.data || [];
 
   const kpis = [
-    { label: dict.admin.kpiTotalMembers, value: formatNumber(totalMembers, lang), tone: "text-[#14271e]" },
-    { label: dict.admin.kpiActiveMembers, value: formatNumber(activeMembers, lang), tone: "text-[#14452f]" },
-    { label: dict.admin.kpiPendingApps, value: formatNumber(pendingJoinApps, lang), tone: "text-amber-700" },
-    { label: dict.admin.kpiPendingWelfare, value: formatNumber(pendingWelfare, lang), tone: "text-[#1b365d]" },
+    { label: dict.admin.kpiTotalMembers, value: formatNumber(totalMembersRes.count ?? 0, lang), tone: "text-[#14271e]" },
+    { label: dict.admin.kpiActiveMembers, value: formatNumber(activeMembersRes.count ?? 0, lang), tone: "text-[#14452f]" },
+    { label: dict.admin.kpiPendingApps, value: formatNumber(pendingJoinRes.count ?? 0, lang), tone: "text-amber-700" },
+    { label: dict.admin.kpiPendingWelfare, value: formatNumber(pendingWelfareRes.count ?? 0, lang), tone: "text-[#1b365d]" },
     { label: dict.admin.kpiAvailableBalance, value: formatCurrency(finance.availableBalance, lang), tone: "text-[#14452f]" },
     { label: dict.admin.kpiTotalIncome, value: formatCurrency(finance.totalIncome, lang), tone: "text-emerald-700" },
     { label: dict.admin.kpiTotalExpense, value: formatCurrency(finance.totalExpense, lang), tone: "text-red-700" },
-    { label: dict.admin.kpiUpcomingEvents, value: formatNumber(upcomingEvents, lang), tone: "text-[#1b365d]" },
+    { label: dict.admin.kpiUpcomingEvents, value: formatNumber(upcomingEventsRes.count ?? 0, lang), tone: "text-[#1b365d]" },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Live KPI Grid */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {kpis.map((kpi) => (
           <div key={kpi.label} className="card-surface p-4 sm:p-5">
             <div className="text-xs font-medium text-[#5b665f]">{kpi.label}</div>
-            <div className={`mt-2 text-xl sm:text-2xl font-bold ${kpi.tone}`}>
-              {kpi.value}
-            </div>
+            <div className={`mt-2 text-xl sm:text-2xl font-bold ${kpi.tone}`}>{kpi.value}</div>
           </div>
         ))}
       </div>
 
-      {/* Live Recharts Visualizations */}
-      <AdminCharts
-        monthlyTrend={monthlyTrend}
-        welfareBreakdown={welfareBreakdown}
-      />
+      <AdminCharts monthlyTrend={monthlyTrend} welfareBreakdown={welfareBreakdown} />
 
-      {/* Recent Activity */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card-surface overflow-hidden">
           <div className="flex items-center justify-between border-b border-[#dfe4de] px-5 py-3.5">
-            <h3 className="text-sm font-bold text-[#14271e]">
-              {dict.admin.recentTransactions}
-            </h3>
-            <Link
-              href="/admin/finance"
-              className="text-xs font-semibold text-[#14452f] hover:underline"
-            >
+            <h3 className="text-sm font-bold text-[#14271e]">{dict.admin.recentTransactions}</h3>
+            <Link href="/admin/finance" className="text-xs font-semibold text-[#14452f] hover:underline">
               {dict.common.viewAll}
             </Link>
           </div>
           <div className="divide-y divide-[#eef1ed]">
-            {recentTransactions.map((tx) => (
-              <div
-                key={tx.id}
-                className="flex items-center justify-between px-5 py-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <div className="font-medium text-[#1b241f] truncate">
-                    {pickText(lang, tx.cat_bn, tx.cat_en)}
+            {recentTransactions.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#5b665f]">{dict.common.noData}</div>
+            ) : (
+              recentTransactions.map((tx) => {
+                const cat = Array.isArray(tx.transaction_categories)
+                  ? tx.transaction_categories[0]
+                  : tx.transaction_categories;
+                return (
+                  <div key={tx.id} className="flex items-center justify-between px-5 py-3 text-sm">
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#1b241f] truncate">
+                        {cat ? pickText(lang, cat.name_bn, cat.name_en) : "—"}
+                      </div>
+                      <div className="text-[11px] text-[#5b665f]">
+                        {tx.ref_id} • {formatDate(tx.tx_date, lang)}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 ml-3">
+                      <div className={`font-bold text-sm ${tx.tx_type === "income" ? "text-emerald-700" : "text-red-700"}`}>
+                        {tx.tx_type === "income" ? "+" : "-"}
+                        {formatCurrency(Number(tx.amount), lang)}
+                      </div>
+                      <StatusBadge status={tx.status} className="text-[10px]" />
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#5b665f]">
-                    {tx.ref_id} • {formatDate(tx.tx_date, lang)}
-                  </div>
-                </div>
-                <div className="text-right shrink-0 ml-3">
-                  <div
-                    className={`font-bold text-sm ${
-                      tx.tx_type === "income" ? "text-emerald-700" : "text-red-700"
-                    }`}
-                  >
-                    {tx.tx_type === "income" ? "+" : "-"}
-                    {formatCurrency(tx.amount, lang)}
-                  </div>
-                  <StatusBadge status={tx.status} className="text-[10px]" />
-                </div>
-              </div>
-            ))}
+                );
+              })
+            )}
           </div>
         </div>
 
         <div className="card-surface overflow-hidden">
           <div className="flex items-center justify-between border-b border-[#dfe4de] px-5 py-3.5">
-            <h3 className="text-sm font-bold text-[#14271e]">
-              {dict.admin.latestPosts}
-            </h3>
-            <Link
-              href="/admin/news"
-              className="text-xs font-semibold text-[#14452f] hover:underline"
-            >
+            <h3 className="text-sm font-bold text-[#14271e]">{dict.admin.latestPosts}</h3>
+            <Link href="/admin/news" className="text-xs font-semibold text-[#14452f] hover:underline">
               {dict.common.viewAll}
             </Link>
           </div>
           <div className="divide-y divide-[#eef1ed]">
-            {latestPosts.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between gap-3 px-5 py-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <div className="font-medium text-[#1b241f] truncate">
-                    {pickText(lang, p.title_bn, p.title_en)}
+            {latestPosts.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#5b665f]">{dict.common.noData}</div>
+            ) : (
+              latestPosts.map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#1b241f] truncate">
+                      {pickText(lang, p.title_bn, p.title_en)}
+                    </div>
+                    <div className="text-[11px] text-[#5b665f]">
+                      {formatDate(p.published_at || p.created_at, lang)}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#5b665f]">
-                    {formatDate(p.published_at || p.created_at, lang)}
-                  </div>
+                  <StatusBadge status={p.status} />
                 </div>
-                <StatusBadge status={p.status} />
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { createNotification, logAudit, requireApiRole } from "@/lib/auth";
 import { postFinancialTransaction } from "@/lib/finance";
 
@@ -9,110 +9,75 @@ export async function PATCH(
 ) {
   const auth = await requireApiRole(["super_admin", "admin", "committee_member"]);
   if (auth.error) return auth.error;
+  const numericId = Number((await context.params).id);
+  const sb = getSupabaseAdmin();
 
-  const { id } = await context.params;
-  const numericId = Number(id);
-  const db = getDb();
+  const { data: app } = await sb
+    .from("welfare_applications")
+    .select("*, members(user_id)")
+    .eq("id", numericId)
+    .maybeSingle();
 
-  const app = db
-    .prepare(
-      `SELECT w.*, m.user_id AS member_user_id, m.full_name_en AS member_name_en
-       FROM welfare_applications w
-       INNER JOIN members m ON m.id = w.member_id
-       WHERE w.id = ?`
-    )
-    .get(numericId) as
-    | {
-        id: number;
-        app_id: string;
-        member_id: number;
-        member_user_id: number | null;
-        member_name_en: string;
-        status: string;
-        approved_amount: number;
-        admin_response: string | null;
-        internal_notes: string | null;
-        subject: string;
-      }
-    | undefined;
-
-  if (!app) {
-    return NextResponse.json({ error: "Application not found" }, { status: 404 });
-  }
+  if (!app) return NextResponse.json({ error: "Application not found" }, { status: 404 });
 
   const body = await req.json();
   const nextStatus = body.status ?? app.status;
-  const approvedAmount =
-    body.approvedAmount !== undefined
-      ? Math.max(0, Number(body.approvedAmount))
-      : app.approved_amount;
-  const adminResponse =
-    body.adminResponse !== undefined ? String(body.adminResponse) : app.admin_response;
-  const internalNotes =
-    body.internalNotes !== undefined ? String(body.internalNotes) : app.internal_notes;
+  const approvedAmount = body.approvedAmount !== undefined ? Math.max(0, Number(body.approvedAmount)) : Number(app.approved_amount || 0);
+  const adminResponse = body.adminResponse !== undefined ? String(body.adminResponse) : app.admin_response;
+  const internalNotes = body.internalNotes !== undefined ? String(body.internalNotes) : app.internal_notes;
 
-  db.prepare(
-    `UPDATE welfare_applications
-     SET status = ?, approved_amount = ?, admin_response = ?, internal_notes = ?,
-         reviewed_by = ?, reviewed_at = datetime('now'), updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(nextStatus, approvedAmount, adminResponse, internalNotes, auth.user.id, numericId);
+  await sb
+    .from("welfare_applications")
+    .update({ status: nextStatus, approved_amount: approvedAmount, admin_response: adminResponse, internal_notes: internalNotes, reviewed_by: auth.user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", numericId);
 
-  // If marked completed with disburseNow=true, auto-post balanced expense entry!
   let disbursedTx = null;
   if (body.disburseNow && approvedAmount > 0 && nextStatus === "completed") {
-    const existingDisb = db
-      .prepare(`SELECT id FROM welfare_disbursements WHERE application_id = ?`)
-      .get(numericId);
+    const { data: existingDisb } = await sb.from("welfare_disbursements").select("id").eq("application_id", numericId).maybeSingle();
     if (!existingDisb) {
-      const expenseCat = db
-        .prepare(`SELECT id FROM transaction_categories WHERE code = 'EXP-MED' OR tx_type = 'expense' LIMIT 1`)
-        .get() as { id: number } | undefined;
-      const bankAcc = db
-        .prepare(`SELECT id FROM financial_accounts WHERE code = '1020' OR account_type = 'asset' LIMIT 1`)
-        .get() as { id: number } | undefined;
-
-      if (expenseCat && bankAcc) {
-        const posted = postFinancialTransaction({
+      const [{ data: expCat }, { data: bankAcc }] = await Promise.all([
+        sb.from("transaction_categories").select("id").eq("tx_type", "expense").limit(1).maybeSingle(),
+        sb.from("financial_accounts").select("id").eq("account_type", "asset").limit(1).maybeSingle(),
+      ]);
+      if (expCat && bankAcc) {
+        disbursedTx = await postFinancialTransaction({
           txDate: new Date().toISOString().slice(0, 10),
           txType: "expense",
-          categoryId: expenseCat.id,
-          paymentAccountId: bankAcc.id,
-          memberId: app.member_id,
+          categoryId: Number(expCat.id),
+          paymentAccountId: Number(bankAcc.id),
+          memberId: Number(app.member_id),
           paymentMethod: body.paymentMethod || "bank",
           amount: approvedAmount,
           description: `Welfare disbursement (${app.app_id}) - ${app.subject}`,
           createdBy: auth.user.id,
         });
-        db.prepare(
-          `INSERT INTO welfare_disbursements (application_id, member_id, amount, disbursed_at, transaction_id, notes, created_by)
-           VALUES (?, ?, ?, date('now'), ?, ?, ?)`
-        ).run(numericId, app.member_id, approvedAmount, posted.id, adminResponse || null, auth.user.id);
-        disbursedTx = posted;
+        await sb.from("welfare_disbursements").insert({
+          application_id: numericId,
+          member_id: app.member_id,
+          amount: approvedAmount,
+          disbursed_at: new Date().toISOString().slice(0, 10),
+          transaction_id: disbursedTx.id,
+          notes: adminResponse || null,
+          created_by: auth.user.id,
+        });
       }
     }
   }
 
-  if (app.member_user_id) {
-    createNotification({
+  const mem = Array.isArray(app.members) ? app.members[0] : app.members;
+  if (mem?.user_id) {
+    await createNotification({
       type: "welfare",
       titleBn: `কল্যাণ আবেদনের আপডেট (${app.app_id})`,
       titleEn: `Welfare Request Updated (${app.app_id})`,
       messageBn: adminResponse || `আপনার আবেদনের বর্তমান অবস্থা: ${nextStatus}`,
       messageEn: adminResponse || `Your application status is now: ${nextStatus}`,
       linkUrl: "/member/welfare",
-      recipientUserIds: [app.member_user_id],
+      recipientUserIds: [Number(mem.user_id)],
       createdBy: auth.user.id,
     });
   }
 
-  logAudit({
-    actor: auth.user,
-    action: "WELFARE_APP_UPDATED",
-    entityType: "welfare_application",
-    entityId: app.app_id,
-    details: { status: nextStatus, approvedAmount, disbursed: Boolean(disbursedTx) },
-  });
-
+  await logAudit({ actor: auth.user, action: "WELFARE_APP_UPDATED", entityType: "welfare_application", entityId: app.app_id, details: { status: nextStatus, approvedAmount } });
   return NextResponse.json({ ok: true, disbursedTx });
 }

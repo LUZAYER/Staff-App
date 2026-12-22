@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { logAudit, requireApiRole } from "@/lib/auth";
 import { postFinancialTransaction } from "@/lib/finance";
 
@@ -21,48 +21,35 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const type = searchParams.get("type") || "";
-  const status = searchParams.get("status") || "";
-  const from = searchParams.get("from") || "";
-  const to = searchParams.get("to") || "";
+  const sb = getSupabaseAdmin();
 
-  const where: string[] = [];
-  const params: Array<string | number> = [];
-
-  if (type && type !== "all") {
-    where.push("t.tx_type = ?");
-    params.push(type);
-  }
-  if (status && status !== "all") {
-    where.push("t.status = ?");
-    params.push(status);
-  }
-  if (from) {
-    where.push("t.tx_date >= ?");
-    params.push(from);
-  }
-  if (to) {
-    where.push("t.tx_date <= ?");
-    params.push(to);
-  }
-
-  const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-
-  const items = getDb()
-    .prepare(
-      `SELECT t.*, c.name_bn AS category_name_bn, c.name_en AS category_name_en,
-              fa.name_bn AS account_name_bn, fa.name_en AS account_name_en,
-              m.membership_id, m.full_name_bn AS member_name_bn, m.full_name_en AS member_name_en,
-              je.entry_no
-       FROM transactions t
-       INNER JOIN transaction_categories c ON c.id = t.category_id
-       INNER JOIN financial_accounts fa ON fa.id = t.payment_account_id
-       INNER JOIN journal_entries je ON je.id = t.journal_entry_id
-       LEFT JOIN members m ON m.id = t.member_id
-       ${whereSql}
-       ORDER BY t.tx_date DESC, t.id DESC
-       LIMIT 200`
+  let query = sb
+    .from("transactions")
+    .select(
+      "*, transaction_categories(name_bn, name_en), financial_accounts(name_bn, name_en), journal_entries(entry_no), members(membership_id, full_name_bn, full_name_en)"
     )
-    .all(...params);
+    .order("tx_date", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(200);
+
+  if (type && type !== "all") query = query.eq("tx_type", type);
+
+  const { data } = await query;
+  const items = (data || []).map((t) => {
+    const cat = Array.isArray(t.transaction_categories) ? t.transaction_categories[0] : t.transaction_categories;
+    const acc = Array.isArray(t.financial_accounts) ? t.financial_accounts[0] : t.financial_accounts;
+    const je = Array.isArray(t.journal_entries) ? t.journal_entries[0] : t.journal_entries;
+    const mem = Array.isArray(t.members) ? t.members[0] : t.members;
+    return {
+      ...t,
+      category_name_bn: cat?.name_bn ?? "",
+      category_name_en: cat?.name_en ?? "",
+      account_name_bn: acc?.name_bn ?? "",
+      account_name_en: acc?.name_en ?? "",
+      entry_no: je?.entry_no ?? "",
+      membership_id: mem?.membership_id ?? null,
+    };
+  });
 
   return NextResponse.json({ items });
 }
@@ -74,36 +61,24 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const parsed = txSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid transaction fields" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid transaction fields" }, { status: 400 });
   }
 
   try {
-    const result = postFinancialTransaction({
+    const result = await postFinancialTransaction({
       ...parsed.data,
       memberId: parsed.data.memberId ?? null,
       createdBy: auth.user.id,
     });
-
-    logAudit({
+    await logAudit({
       actor: auth.user,
       action: "TRANSACTION_POSTED",
       entityType: "transaction",
       entityId: result.refId,
-      details: {
-        amount: parsed.data.amount,
-        type: parsed.data.txType,
-        journalEntry: result.entryNo,
-      },
+      details: { amount: parsed.data.amount, type: parsed.data.txType, journalEntry: result.entryNo },
     });
-
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to post transaction" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Failed to post transaction" }, { status: 400 });
   }
 }

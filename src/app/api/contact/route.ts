@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireApiRole } from "@/lib/auth";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 
@@ -13,17 +12,17 @@ const contactSchema = z.object({
 });
 
 export async function GET() {
-  ensureBootstrapped();
   const auth = await requireApiRole(["super_admin", "admin"]);
   if (auth.error) return auth.error;
-  const rows = getDb()
-    .prepare(`SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 100`)
-    .all();
-  return NextResponse.json({ items: rows });
+  const { data } = await getSupabaseAdmin()
+    .from("contact_messages")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  return NextResponse.json({ items: data || [] });
 }
 
 export async function POST(req: NextRequest) {
-  ensureBootstrapped();
   const body = await req.json();
   const parsed = contactSchema.safeParse(body);
   if (!parsed.success) {
@@ -41,11 +40,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  getDb()
-    .prepare(
-      `INSERT INTO contact_messages (name, email, phone, subject, message) VALUES (?, '', ?, ?, ?)`
-    )
-    .run(d.name, phone, d.subject, d.message);
+  await getSupabaseAdmin().from("contact_messages").insert({
+    name: d.name,
+    phone,
+    subject: d.subject,
+    message: d.message,
+  });
 
   return NextResponse.json({ ok: true }, { status: 201 });
 }

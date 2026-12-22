@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, withTransaction } from "@/lib/db";
-import { hashPassword, logAudit, requireApiRole } from "@/lib/auth";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { logAudit, requireApiRole } from "@/lib/auth";
 
 export async function PATCH(
   req: NextRequest,
@@ -8,102 +8,53 @@ export async function PATCH(
 ) {
   const auth = await requireApiRole(["super_admin", "admin"]);
   if (auth.error) return auth.error;
-
-  const { id } = await context.params;
-  const appId = Number(id);
+  const appId = Number((await context.params).id);
   const body = await req.json();
   const status = body?.status as "approved" | "rejected" | "under_review";
-  const reviewNotes = String(body?.reviewNotes || "").trim();
-
   if (!["approved", "rejected", "under_review"].includes(status)) {
     return NextResponse.json({ error: "Invalid status" }, { status: 400 });
   }
 
-  try {
-    const result = withTransaction((db) => {
-      const app = db
-        .prepare(`SELECT * FROM membership_applications WHERE id = ?`)
-        .get(appId) as Record<string, string | number | null> | undefined;
+  const sb = getSupabaseAdmin();
+  const { data: app } = await sb.from("membership_applications").select("*").eq("id", appId).maybeSingle();
+  if (!app) return NextResponse.json({ error: "Application not found" }, { status: 404 });
 
-      if (!app) throw new Error("Application not found");
-      if (app.status === "approved") throw new Error("Already approved");
+  await sb
+    .from("membership_applications")
+    .update({ status, review_notes: body?.reviewNotes || null, reviewed_by: auth.user.id, reviewed_at: new Date().toISOString() })
+    .eq("id", appId);
 
-      db.prepare(
-        `UPDATE membership_applications
-         SET status = ?, review_notes = ?, reviewed_by = ?, reviewed_at = datetime('now')
-         WHERE id = ?`
-      ).run(status, reviewNotes || null, auth.user.id, appId);
-
-      if (status === "approved") {
-        const countRow = db.prepare(`SELECT COUNT(*) AS cnt FROM members`).get() as { cnt: number };
-        const membershipId = `SKS-${new Date().getFullYear()}-${String(countRow.cnt + 1).padStart(3, "0")}`;
-
-        let userId: number | null = null;
-        const email = String(app.email).toLowerCase();
-        const existingUser = db.prepare(`SELECT id FROM users WHERE LOWER(email) = ?`).get(email) as { id: number } | undefined;
-        if (existingUser) {
-          userId = existingUser.id;
-        } else {
-          const uRes = db
-            .prepare(
-              `INSERT INTO users (email, phone, full_name_bn, full_name_en, password_hash, status)
-               VALUES (?, ?, ?, ?, ?, 'active')`
-            )
-            .run(email, app.phone, app.full_name_bn, app.full_name_en, hashPassword("Shomiti@2026"));
-          userId = Number(uRes.lastInsertRowid);
-          const role = db.prepare(`SELECT id FROM roles WHERE name = 'member'`).get() as { id: number };
-          db.prepare(`INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)`).run(userId, role.id);
-        }
-
-        const mRes = db
-          .prepare(
-            `INSERT INTO members
-             (user_id, membership_id, employee_id, full_name_bn, full_name_en, guardian_name,
-              designation_bn, designation_en, department_id, workplace, phone, email,
-              present_address, permanent_address, joining_date, membership_category, status,
-              emergency_contact_phone, nominee_name, nominee_relation)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular', 'active', ?, ?, ?)`
-          )
-          .run(
-            userId,
-            membershipId,
-            app.employee_id,
-            app.full_name_bn,
-            app.full_name_en,
-            app.guardian_name,
-            app.designation,
-            app.designation,
-            app.department_id,
-            app.workplace,
-            app.phone,
-            email,
-            app.present_address,
-            app.permanent_address,
-            new Date().toISOString().slice(0, 10),
-            app.emergency_contact,
-            app.nominee_name,
-            app.nominee_relation
-          );
-
-        return { membershipId, memberId: Number(mRes.lastInsertRowid) };
-      }
-
-      return null;
-    });
-
-    logAudit({
-      actor: auth.user,
-      action: `MEMBERSHIP_APP_${status.toUpperCase()}`,
-      entityType: "membership_application",
-      entityId: appId,
-      details: result ?? { reviewNotes },
-    });
-
-    return NextResponse.json({ ok: true, createdMember: result });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to update application" },
-      { status: 400 }
-    );
+  let createdMember = null;
+  if (status === "approved") {
+    const { count } = await sb.from("members").select("*", { count: "exact", head: true });
+    const membershipId = `SKS-${new Date().getFullYear()}-${String((count ?? 0) + 1).padStart(3, "0")}`;
+    const { data: m } = await sb
+      .from("members")
+      .insert({
+        membership_id: membershipId,
+        employee_id: app.employee_id,
+        full_name_bn: app.full_name_bn,
+        full_name_en: app.full_name_en,
+        guardian_name: app.guardian_name,
+        designation_bn: app.designation,
+        designation_en: app.designation,
+        department_id: app.department_id,
+        workplace: app.workplace,
+        phone: app.phone,
+        present_address: app.present_address,
+        permanent_address: app.permanent_address,
+        joining_date: new Date().toISOString().slice(0, 10),
+        membership_category: "regular",
+        status: "active",
+        emergency_contact_phone: app.emergency_contact,
+        nominee_name: app.nominee_name,
+        nominee_relation: app.nominee_relation,
+      })
+      .select("id")
+      .single();
+    if (m) createdMember = { memberId: m.id, membershipId };
   }
+
+  await logAudit({ actor: auth.user, action: `MEMBERSHIP_APP_${status.toUpperCase()}`, entityType: "membership_application", entityId: appId });
+  return NextResponse.json({ ok: true, createdMember });
 }
