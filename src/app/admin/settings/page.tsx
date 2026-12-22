@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useLanguage } from "@/components/LanguageProvider";
+import { Spinner } from "@/components/Spinner";
 import { formatDateTime } from "@/lib/utils";
 
 interface ContactMsg {
@@ -18,6 +19,7 @@ export default function AdminSettingsPage() {
   const { lang, dict } = useLanguage();
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<ContactMsg[]>([]);
+  const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,14 +34,19 @@ export default function AdminSettingsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     setMsg(null);
-    const res = await fetch("/api/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(settings),
-    });
-    if (res.ok) setMsg(dict.common.success);
-    else setMsg(dict.common.error);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      });
+      if (res.ok) setMsg(dict.common.success);
+      else setMsg(dict.common.error);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -106,8 +113,13 @@ export default function AdminSettingsPage() {
           </div>
         </div>
 
-        <button type="submit" className="btn-primary px-5 py-2 text-xs cursor-pointer">
-          {dict.common.save}
+        <button
+          type="submit"
+          disabled={saving}
+          className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-xs disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+        >
+          {saving && <Spinner className="h-3.5 w-3.5" />}
+          {saving ? dict.common.loading : dict.common.save}
         </button>
       </form>
 

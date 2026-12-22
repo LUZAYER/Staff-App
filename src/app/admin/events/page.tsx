@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Spinner } from "@/components/Spinner";
 import { formatDateTime, pickText } from "@/lib/utils";
 
 interface EventRow {
@@ -21,6 +22,8 @@ export default function AdminEventsPage() {
   const { lang, dict } = useLanguage();
   const [events, setEvents] = useState<EventRow[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [form, setForm] = useState({
     titleBn: "",
     titleEn: "",
@@ -44,30 +47,40 @@ export default function AdminEventsPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/events", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, isPublic: true, status: "upcoming" }),
-    });
-    if (res.ok) {
-      setShowForm(false);
-      setForm({
-        titleBn: "",
-        titleEn: "",
-        eventType: "general_meeting",
-        descriptionBn: "",
-        descriptionEn: "",
-        locationBn: "",
-        locationEn: "",
-        startAt: "",
+    setSaving(true);
+    try {
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, isPublic: true, status: "upcoming" }),
       });
-      await load();
+      if (res.ok) {
+        setShowForm(false);
+        setForm({
+          titleBn: "",
+          titleEn: "",
+          eventType: "general_meeting",
+          descriptionBn: "",
+          descriptionEn: "",
+          locationBn: "",
+          locationEn: "",
+          startAt: "",
+        });
+        await load();
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (id: number) => {
-    await fetch(`/api/events/${id}`, { method: "DELETE" });
-    await load();
+    setBusyId(id);
+    try {
+      await fetch(`/api/events/${id}`, { method: "DELETE" });
+      await load();
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -151,8 +164,13 @@ export default function AdminEventsPage() {
             />
           </div>
           <div className="flex gap-2">
-            <button type="submit" className="btn-primary px-5 py-2 text-xs cursor-pointer">
-              {dict.common.save}
+            <button
+              type="submit"
+              disabled={saving}
+              className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-xs disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {saving && <Spinner className="h-3.5 w-3.5" />}
+              {saving ? dict.common.loading : dict.common.save}
             </button>
             <button
               type="button"
@@ -192,10 +210,11 @@ export default function AdminEventsPage() {
                 <td className="px-4 py-3">
                   <button
                     type="button"
+                    disabled={busyId === ev.id}
                     onClick={() => handleDelete(ev.id)}
-                    className="rounded border border-red-200 p-1.5 text-red-700 hover:bg-red-50 cursor-pointer"
+                    className="rounded border border-red-200 p-1.5 text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {busyId === ev.id ? <Spinner className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
                   </button>
                 </td>
               </tr>

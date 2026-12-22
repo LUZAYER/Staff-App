@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Pin, Plus, Trash2, ExternalLink } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Spinner } from "@/components/Spinner";
 import { formatDate, pickText } from "@/lib/utils";
 
 interface NewsCat {
@@ -35,6 +36,8 @@ export default function AdminNewsPage() {
   const [posts, setPosts] = useState<PostRow[]>([]);
   const [categories, setCategories] = useState<NewsCat[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [form, setForm] = useState({
     categoryId: "1",
@@ -66,58 +69,78 @@ export default function AdminNewsPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     setMsg(null);
-    const res = await fetch("/api/news", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...form,
-        categoryId: Number(form.categoryId),
-      }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setMsg(dict.common.success);
-      setShowForm(false);
-      setForm({
-        ...form,
-        titleBn: "",
-        titleEn: "",
-        excerptBn: "",
-        excerptEn: "",
-        contentBn: "",
-        contentEn: "",
-        isPinned: false,
-        isFeatured: false,
-        isUrgent: false,
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          categoryId: Number(form.categoryId),
+        }),
       });
-      await load();
-    } else {
-      setMsg(data.error || dict.common.error);
+      const data = await res.json();
+      if (res.ok) {
+        setMsg(dict.common.success);
+        setShowForm(false);
+        setForm({
+          ...form,
+          titleBn: "",
+          titleEn: "",
+          excerptBn: "",
+          excerptEn: "",
+          contentBn: "",
+          contentEn: "",
+          isPinned: false,
+          isFeatured: false,
+          isUrgent: false,
+        });
+        await load();
+      } else {
+        setMsg(data.error || dict.common.error);
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
   const togglePin = async (post: PostRow) => {
-    await fetch(`/api/news/${post.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isPinned: !post.is_pinned }),
-    });
-    await load();
+    setBusyId(post.id);
+    try {
+      await fetch(`/api/news/${post.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPinned: !post.is_pinned }),
+      });
+      await load();
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const updateStatus = async (post: PostRow, status: string) => {
-    await fetch(`/api/news/${post.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    await load();
+    setBusyId(post.id);
+    try {
+      await fetch(`/api/news/${post.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      await load();
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const deletePost = async (id: number) => {
-    await fetch(`/api/news/${id}`, { method: "DELETE" });
-    await load();
+    setBusyId(id);
+    try {
+      await fetch(`/api/news/${id}`, { method: "DELETE" });
+      await load();
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -264,13 +287,19 @@ export default function AdminNewsPage() {
           </div>
 
           <div className="flex gap-2">
-            <button type="submit" className="btn-primary px-5 py-2 text-xs cursor-pointer">
-              {dict.common.save}
+            <button
+              type="submit"
+              disabled={saving}
+              className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-xs disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {saving && <Spinner className="h-3.5 w-3.5" />}
+              {saving ? dict.common.loading : dict.common.save}
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={() => setShowForm(false)}
-              className="btn-outline px-4 py-2 text-xs cursor-pointer"
+              className="btn-outline px-4 py-2 text-xs disabled:opacity-60 cursor-pointer"
             >
               {dict.common.cancel}
             </button>
@@ -322,21 +351,23 @@ export default function AdminNewsPage() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      disabled={busyId === p.id}
                       onClick={() => togglePin(p)}
                       title="Toggle Pin"
-                      className={`rounded border p-1.5 cursor-pointer ${
+                      className={`rounded border p-1.5 disabled:opacity-50 cursor-pointer ${
                         p.is_pinned
                           ? "border-[#14452f] bg-[#eaf2ed] text-[#14452f]"
                           : "border-[#dfe4de] text-[#5b665f]"
                       }`}
                     >
-                      <Pin className="h-3.5 w-3.5" />
+                      {busyId === p.id ? <Spinner className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
                     </button>
                     {p.status !== "published" && (
                       <button
                         type="button"
+                        disabled={busyId === p.id}
                         onClick={() => updateStatus(p, "published")}
-                        className="rounded bg-[#14452f] px-2 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                        className="rounded bg-[#14452f] px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
                       >
                         {dict.status.published}
                       </button>
@@ -349,10 +380,11 @@ export default function AdminNewsPage() {
                     </Link>
                     <button
                       type="button"
+                      disabled={busyId === p.id}
                       onClick={() => deletePost(p.id)}
-                      className="rounded border border-red-200 p-1.5 text-red-700 hover:bg-red-50 cursor-pointer"
+                      className="rounded border border-red-200 p-1.5 text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      {busyId === p.id ? <Spinner className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
                     </button>
                   </div>
                 </td>

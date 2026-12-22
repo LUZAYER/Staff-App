@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Printer, ShieldCheck, KeyRound, CheckCircle2 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
+import { Spinner } from "./Spinner";
 import type { AuthUser } from "@/lib/auth";
 import { formatDate, pickText } from "@/lib/utils";
 
@@ -154,8 +155,9 @@ export function ProfileClient({
           <button
             type="submit"
             disabled={saving}
-            className="btn-primary px-4 py-2 text-xs disabled:opacity-50 cursor-pointer"
+            className="btn-primary inline-flex items-center justify-center gap-2 px-4 py-2 text-xs disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
+            {saving && <Spinner className="h-3.5 w-3.5" />}
             {saving ? dict.common.loading : dict.common.save}
           </button>
         </form>

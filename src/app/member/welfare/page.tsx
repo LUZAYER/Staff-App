@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Plus, CheckCircle2 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Spinner } from "@/components/Spinner";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 interface WelfareApp {
@@ -193,8 +194,9 @@ export default function MemberWelfarePage() {
             <button
               type="submit"
               disabled={submitting}
-              className="btn-primary px-5 py-2 text-sm disabled:opacity-50 cursor-pointer"
+              className="btn-primary inline-flex items-center gap-2 px-5 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
+              {submitting && <Spinner className="h-3.5 w-3.5" />}
               {submitting ? dict.common.loading : dict.common.submit}
             </button>
             <button

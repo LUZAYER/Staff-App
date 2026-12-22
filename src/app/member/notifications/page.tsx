@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { Bell, CheckCheck } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
+import { Spinner } from "@/components/Spinner";
 import { formatDateTime, pickText } from "@/lib/utils";
 
 interface NotifItem {
@@ -22,6 +23,7 @@ export default function NotificationsPage() {
   const { lang, dict } = useLanguage();
   const [items, setItems] = useState<NotifItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [marking, setMarking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -39,12 +41,17 @@ export default function NotificationsPage() {
   }, [load]);
 
   const markAllRead = async () => {
-    await fetch("/api/notifications/read", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ all: true }),
-    });
-    await load();
+    setMarking(true);
+    try {
+      await fetch("/api/notifications/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true }),
+      });
+      await load();
+    } finally {
+      setMarking(false);
+    }
   };
 
   return (
@@ -56,9 +63,10 @@ export default function NotificationsPage() {
         <button
           type="button"
           onClick={markAllRead}
-          className="btn-outline inline-flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer"
+          disabled={marking}
+          className="btn-outline inline-flex items-center gap-1.5 px-3 py-1.5 text-xs disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
         >
-          <CheckCheck className="h-3.5 w-3.5 text-[#14452f]" />
+          {marking ? <Spinner className="h-3.5 w-3.5" /> : <CheckCheck className="h-3.5 w-3.5 text-[#14452f]" />}
           {dict.admin.markAllRead}
         </button>
       </div>

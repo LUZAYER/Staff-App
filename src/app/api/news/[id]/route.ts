@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { getCurrentUser, hasRole, logAudit, requireApiRole } from "@/lib/auth";
+import { createNotification, getCurrentUser, hasRole, logAudit, requireApiRole } from "@/lib/auth";
 
 export async function GET(
   _req: NextRequest,
@@ -41,6 +41,12 @@ export async function PATCH(
   const body = await req.json();
   const sb = getSupabaseAdmin();
 
+  const { data: before } = await sb
+    .from("news_posts")
+    .select("slug, status, title_bn, title_en, excerpt_bn, excerpt_en, is_urgent")
+    .eq("id", postId)
+    .maybeSingle();
+
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (body.categoryId !== undefined) patch.category_id = Number(body.categoryId);
   if (body.titleBn !== undefined) patch.title_bn = body.titleBn;
@@ -58,6 +64,21 @@ export async function PATCH(
   if (body.isUrgent !== undefined) patch.is_urgent = Boolean(body.isUrgent);
 
   await sb.from("news_posts").update(patch).eq("id", postId);
+
+  // If transitioning from draft/scheduled/archived -> published, notify ALL active users
+  if (body.status === "published" && before && before.status !== "published") {
+    await createNotification({
+      type: before.is_urgent ? "emergency" : "announcement",
+      titleBn: String(body.titleBn ?? before.title_bn),
+      titleEn: String(body.titleEn ?? before.title_en),
+      messageBn: String(body.excerptBn ?? before.excerpt_bn),
+      messageEn: String(body.excerptEn ?? before.excerpt_en),
+      linkUrl: `/news/${before.slug}`,
+      isBroadcast: true,
+      createdBy: auth.user.id,
+    });
+  }
+
   await logAudit({ actor: auth.user, action: "NEWS_POST_UPDATED", entityType: "news_post", entityId: postId, details: patch });
   return NextResponse.json({ ok: true });
 }

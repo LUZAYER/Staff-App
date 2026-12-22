@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Phone, ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
+import { Spinner } from "@/components/Spinner";
 
 export default function LoginPage() {
   const { lang, dict } = useLanguage();
@@ -101,9 +102,9 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="btn-primary w-full inline-flex items-center justify-center gap-2 py-2.5 text-sm disabled:opacity-50 cursor-pointer"
+            className="btn-primary w-full inline-flex items-center justify-center gap-2 py-2.5 text-sm disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
-            <Lock className="h-4 w-4" />
+            {loading ? <Spinner /> : <Lock className="h-4 w-4" />}
             {loading ? dict.common.loading : dict.auth.loginBtn}
           </button>
         </form>

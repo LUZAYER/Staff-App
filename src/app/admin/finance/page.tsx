@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Download, Plus, RotateCcw, Printer } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Spinner } from "@/components/Spinner";
 import { formatCurrency, formatDate, pickText } from "@/lib/utils";
 
 interface TxRow {
@@ -53,6 +54,8 @@ export default function AdminFinancePage() {
   const [paymentAccounts, setPaymentAccounts] = useState<PayAcc[]>([]);
   const [filterType, setFilterType] = useState("all");
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -87,32 +90,37 @@ export default function AdminFinancePage() {
 
   const handleRecord = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     setMsg(null);
     setErr(null);
-    const catId = form.categoryId || String(filteredCats[0]?.id || "");
-    const accId = form.paymentAccountId || String(paymentAccounts[0]?.id || "");
+    try {
+      const catId = form.categoryId || String(filteredCats[0]?.id || "");
+      const accId = form.paymentAccountId || String(paymentAccounts[0]?.id || "");
 
-    const res = await fetch("/api/finance/transactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        txDate: form.txDate,
-        txType: form.txType,
-        categoryId: Number(catId),
-        paymentAccountId: Number(accId),
-        paymentMethod: form.paymentMethod,
-        amount: Number(form.amount),
-        description: form.description,
-      }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setMsg(`${dict.common.success} • ${data.refId} (${data.entryNo})`);
-      setShowForm(false);
-      setForm({ ...form, amount: "", description: "" });
-      await load();
-    } else {
-      setErr(data.error || dict.common.error);
+      const res = await fetch("/api/finance/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          txDate: form.txDate,
+          txType: form.txType,
+          categoryId: Number(catId),
+          paymentAccountId: Number(accId),
+          paymentMethod: form.paymentMethod,
+          amount: Number(form.amount),
+          description: form.description,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setMsg(`${dict.common.success} • ${data.refId} (${data.entryNo})`);
+        setShowForm(false);
+        setForm({ ...form, amount: "", description: "" });
+        await load();
+      } else {
+        setErr(data.error || dict.common.error);
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -121,17 +129,22 @@ export default function AdminFinancePage() {
       lang === "bn" ? "রিভার্সের কারণ লিখুন:" : "Reason for reversal:"
     );
     if (!reason) return;
-    const res = await fetch(`/api/finance/transactions/${id}/reverse`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setMsg(`${dict.status.reversed}: ${data.reversalEntryNo}`);
-      await load();
-    } else {
-      setErr(data.error || dict.common.error);
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/finance/transactions/${id}/reverse`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setMsg(`${dict.status.reversed}: ${data.reversalEntryNo}`);
+        await load();
+      } else {
+        setErr(data.error || dict.common.error);
+      }
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -298,11 +311,17 @@ export default function AdminFinancePage() {
           />
 
           <div className="flex gap-2">
-            <button type="submit" className="btn-primary px-5 py-2 text-xs cursor-pointer">
-              {dict.common.save}
+            <button
+              type="submit"
+              disabled={saving}
+              className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-xs disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {saving && <Spinner className="h-3.5 w-3.5" />}
+              {saving ? dict.common.loading : dict.common.save}
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={() => setShowForm(false)}
               className="btn-outline px-4 py-2 text-xs cursor-pointer"
             >
@@ -384,11 +403,12 @@ export default function AdminFinancePage() {
                     {tx.status !== "reversed" && (
                       <button
                         type="button"
+                        disabled={busyId === tx.id}
                         onClick={() => handleReverse(tx.id)}
                         title={dict.admin.reverseTx}
-                        className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
                       >
-                        <RotateCcw className="h-3 w-3" />
+                        {busyId === tx.id ? <Spinner className="h-3 w-3" /> : <RotateCcw className="h-3 w-3" />}
                         {dict.admin.reverseTx}
                       </button>
                     )}

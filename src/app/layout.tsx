@@ -6,6 +6,7 @@ import { getLangFromCookie } from "@/lib/auth";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { PwaInstaller } from "@/components/PwaInstaller";
 import { NavigationLoader } from "@/components/NavigationLoader";
+import { NotificationCenter } from "@/components/NotificationCenter";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 
 const inter = Inter({
@@ -64,6 +65,7 @@ export default async function RootLayout({
             <NavigationLoader />
           </Suspense>
           {children}
+          <NotificationCenter />
           <PwaInstaller />
         </LanguageProvider>
       </body>
