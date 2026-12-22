@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { UserPlus } from "lucide-react";
+import { UserPlus, CheckCircle2 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { Spinner } from "@/components/Spinner";
 
 export default function RegisterPage() {
   const { lang, dict } = useLanguage();
   const router = useRouter();
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [form, setForm] = useState({
     phone: "",
     password: "",
@@ -49,6 +50,10 @@ export default function RegisterPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || dict.common.error);
+      if (data.pendingApproval) {
+        setSubmittedId(data.membershipId || "PENDING");
+        return;
+      }
       router.push(data.redirectTo || "/member");
       router.refresh();
     } catch (err) {
@@ -57,6 +62,36 @@ export default function RegisterPage() {
       setLoading(false);
     }
   };
+
+  if (submittedId) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16">
+        <div className="card-surface p-8 text-center">
+          <CheckCircle2 className="mx-auto h-12 w-12 text-[#14452f]" />
+          <h1 className="mt-4 text-xl font-bold text-[#14271e]">
+            {lang === "bn"
+              ? "নিবন্ধন সফলভাবে জমা হয়েছে!"
+              : "Registration Submitted!"}
+          </h1>
+          <p className="mt-2 text-sm text-[#5b665f]">
+            {lang === "bn"
+              ? "আপনার অ্যাকাউন্টটি অ্যাডমিন অনুমোদনের জন্য পাঠানো হয়েছে। অ্যাডমিন অনুমোদন করার পর আপনি আপনার মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে লগইন করতে পারবেন।"
+              : "Your registration has been sent to the administrator for approval. Once approved, you can sign in with your phone number and password."}
+          </p>
+          <p className="mt-3 text-xs text-[#5b665f]">
+            {lang === "bn" ? "সদস্য আইডি:" : "Membership ID:"}{" "}
+            <strong className="text-[#14452f]">{submittedId}</strong>
+          </p>
+          <Link
+            href="/login"
+            className="btn-primary mt-6 inline-block px-6 py-2.5 text-sm"
+          >
+            {dict.nav.login}
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6">

@@ -50,9 +50,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (userRow.status === "pending") {
+      return NextResponse.json(
+        { error: "আপনার অ্যাকাউন্টটি অ্যাডমিন অনুমোদনের অপেক্ষায় আছে। অনুমোদনের পর লগইন করতে পারবেন। / Your account is pending admin approval." },
+        { status: 403 }
+      );
+    }
     if (userRow.status !== "active") {
       return NextResponse.json(
-        { error: "Your account is currently suspended or pending approval." },
+        { error: "Your account is currently suspended." },
         { status: 403 }
       );
     }

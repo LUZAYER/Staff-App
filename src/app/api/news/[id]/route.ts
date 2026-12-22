@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { createNotification, getCurrentUser, hasRole, logAudit, requireApiRole } from "@/lib/auth";
+import { createNotification, hasRole, logAudit, requireApiAuth, requireApiRole } from "@/lib/auth";
 
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireApiAuth();
+  if (auth.error) return auth.error;
+  const user = auth.user;
+
   const { id } = await context.params;
   const sb = getSupabaseAdmin();
   const isNumeric = /^\d+$/.test(id);
@@ -16,7 +20,6 @@ export async function GET(
     .maybeSingle();
 
   if (!post) return NextResponse.json({ error: "Post not found" }, { status: 404 });
-  const user = await getCurrentUser();
   if (post.status !== "published" && !hasRole(user, ["super_admin", "admin", "committee_member"])) {
     return NextResponse.json({ error: "Post not found" }, { status: 404 });
   }

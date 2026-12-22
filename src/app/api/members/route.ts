@@ -49,16 +49,22 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const [{ data: rawMembers }, { data: departments }, { data: roleAssignments }] = await Promise.all([
+  const [{ data: rawMembers }, { data: departments }, { data: roleAssignments }, { data: usersStatus }] = await Promise.all([
     query.order("id", { ascending: false }),
     sb.from("departments").select("id, code, name_bn, name_en").eq("is_active", true).order("name_en"),
     sb.from("user_roles").select("user_id, roles(name)"),
+    sb.from("users").select("id, status"),
   ]);
 
   const roleMap = new Map<number, string>();
   for (const ra of roleAssignments || []) {
     const r = Array.isArray(ra.roles) ? ra.roles[0] : ra.roles;
     if (r?.name) roleMap.set(Number(ra.user_id), String(r.name));
+  }
+
+  const statusMap = new Map<number, string>();
+  for (const u of usersStatus || []) {
+    statusMap.set(Number(u.id), String(u.status));
   }
 
   const items = (rawMembers || []).map((m) => {
@@ -68,6 +74,7 @@ export async function GET(req: NextRequest) {
       department_name_bn: dept?.name_bn ?? null,
       department_name_en: dept?.name_en ?? null,
       role: m.user_id ? roleMap.get(Number(m.user_id)) || "member" : null,
+      user_status: m.user_id ? statusMap.get(Number(m.user_id)) || "active" : null,
     };
   });
 

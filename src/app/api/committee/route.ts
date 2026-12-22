@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { logAudit, requireApiRole } from "@/lib/auth";
+import { logAudit, requireApiAuth, requireApiRole } from "@/lib/auth";
 
 export async function GET() {
+  const auth = await requireApiAuth();
+  if (auth.error) return auth.error;
   const { data } = await getSupabaseAdmin()
     .from("committee_members")
     .select("*")

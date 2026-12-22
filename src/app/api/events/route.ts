@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { createNotification, logAudit, requireApiRole } from "@/lib/auth";
+import { createNotification, logAudit, requireApiAuth, requireApiRole } from "@/lib/auth";
 
 const eventSchema = z.object({
   titleBn: z.string().min(2),
@@ -20,6 +20,8 @@ const eventSchema = z.object({
 });
 
 export async function GET() {
+  const auth = await requireApiAuth();
+  if (auth.error) return auth.error;
   const { data } = await getSupabaseAdmin()
     .from("events")
     .select("*")

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { createSession, hashPassword, logAudit } from "@/lib/auth";
+import { createNotification, hashPassword, logAudit } from "@/lib/auth";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 
 const registerSchema = z.object({
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
         full_name_bn: d.fullNameBn.trim(),
         full_name_en: d.fullNameEn.trim(),
         password_hash: hashPassword(d.password),
-        status: "active",
+        status: "pending",
         language: "bn",
       })
       .select("id")
@@ -99,26 +99,43 @@ export async function POST(req: NextRequest) {
       present_address: d.presentAddress?.trim() || null,
       joining_date: new Date().toISOString().slice(0, 10),
       membership_category: "regular",
-      status: "active",
+      status: "inactive",
       emergency_contact_phone: d.emergencyContact?.trim() || null,
       nominee_name: d.nomineeName?.trim() || null,
       nominee_relation: d.nomineeRelation?.trim() || null,
     });
 
-    await createSession(Number(newUser.id), {
-      ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
-      userAgent: req.headers.get("user-agent") || null,
-    });
+    // Notify all active admins / super_admins about the new registration pending approval
+    const { data: adminRoleRows } = await sb
+      .from("user_roles")
+      .select("user_id, roles!inner(name)")
+      .in("roles.name", ["super_admin", "admin"]);
+
+    const adminIds = Array.from(
+      new Set((adminRoleRows || []).map((r) => Number(r.user_id)))
+    );
+
+    if (adminIds.length > 0) {
+      await createNotification({
+        type: "system",
+        titleBn: `নতুন নিবন্ধন অনুমোদনের অপেক্ষায় (${membershipId})`,
+        titleEn: `New Registration Pending Approval (${membershipId})`,
+        messageBn: `${d.fullNameBn.trim()} (${phone}) নিবন্ধন করেছেন। অনুমোদনের পর তিনি লগইন করতে পারবেন।`,
+        messageEn: `${d.fullNameEn.trim()} (${phone}) registered and is waiting for admin approval to sign in.`,
+        linkUrl: "/admin/members",
+        recipientUserIds: adminIds,
+      });
+    }
 
     await logAudit({
-      action: "AUTH_REGISTERED",
+      action: "AUTH_REGISTERED_PENDING",
       entityType: "user",
       entityId: newUser.id,
       details: { phone, membershipId },
     });
 
     return NextResponse.json(
-      { ok: true, membershipId, redirectTo: "/member" },
+      { ok: true, pendingApproval: true, membershipId },
       { status: 201 }
     );
   } catch (err) {

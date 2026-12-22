@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { createNotification, getCurrentUser, hasRole, logAudit, requireApiRole } from "@/lib/auth";
+import { createNotification, hasRole, logAudit, requireApiAuth, requireApiRole } from "@/lib/auth";
 import { slugify } from "@/lib/utils";
 
 const postSchema = z.object({
@@ -24,6 +24,10 @@ const postSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
+  const auth = await requireApiAuth();
+  if (auth.error) return auth.error;
+  const user = auth.user;
+
   const sb = getSupabaseAdmin();
   const { searchParams } = new URL(req.url);
   const category = searchParams.get("category") || "";
@@ -34,7 +38,6 @@ export async function GET(req: NextRequest) {
   const from = (page - 1) * limit;
   const to = from + limit - 1;
 
-  const user = await getCurrentUser();
   const canViewAll = scope === "admin" && hasRole(user, ["super_admin", "admin", "committee_member"]);
 
   const { data: categories } = await sb

@@ -1,9 +1,10 @@
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { getSettingsMap } from "@/lib/db";
-import { getLangFromCookie } from "@/lib/auth";
+import { getLangFromCookie, requirePageAuth } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 
 export default async function AboutPage() {
+  await requirePageAuth();
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
   const settings = await getSettingsMap();

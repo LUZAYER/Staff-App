@@ -1,10 +1,11 @@
 import { Phone } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { getLangFromCookie } from "@/lib/auth";
+import { getLangFromCookie, requirePageAuth } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { pickText } from "@/lib/utils";
 
 export default async function CommitteePage() {
+  await requirePageAuth();
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
   const { data } = await getSupabaseAdmin()

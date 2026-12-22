@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Eye, Pin, AlertTriangle } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { getCurrentUser, getLangFromCookie, hasRole } from "@/lib/auth";
+import { getLangFromCookie, hasRole, requirePageAuth } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { formatDate, formatNumber, pickText } from "@/lib/utils";
 import { ShareButtons } from "@/components/ShareButtons";
@@ -12,6 +12,7 @@ export default async function NewsDetailPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  const user = await requirePageAuth();
   const { slug } = await params;
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
@@ -25,7 +26,6 @@ export default async function NewsDetailPage({
 
   if (!post) notFound();
 
-  const user = await getCurrentUser();
   if (
     post.status !== "published" &&
     !hasRole(user, ["super_admin", "admin", "committee_member"])

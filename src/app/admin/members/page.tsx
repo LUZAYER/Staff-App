@@ -11,6 +11,7 @@ interface MemberRow {
   id: number;
   user_id: number | null;
   role: string | null;
+  user_status: string | null;
   membership_id: string;
   employee_id: string | null;
   full_name_bn: string;
@@ -177,7 +178,37 @@ export default function AdminMembersPage() {
     }
   };
 
+  const handleApproval = async (memberId: number, decision: "approve" | "reject") => {
+    setBusyId(memberId);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/members/${memberId}/approval`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setFeedback(
+          decision === "approve"
+            ? lang === "bn"
+              ? "সদস্য অনুমোদিত হয়েছে! এখন তিনি লগইন করতে পারবেন।"
+              : "Member approved! They can now sign in."
+            : lang === "bn"
+            ? "নিবন্ধন বাতিল করা হয়েছে।"
+            : "Registration rejected."
+        );
+        await loadData();
+      } else {
+        setFeedback(data.error || dict.common.error);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const pendingAppsCount = apps.filter((a) => a.status === "submitted" || a.status === "under_review").length;
+  const pendingUsersCount = members.filter((m) => m.user_status === "pending").length;
 
   return (
     <div className="space-y-5">
@@ -225,6 +256,14 @@ export default function AdminMembersPage() {
       {feedback && (
         <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
           {feedback}
+        </div>
+      )}
+
+      {pendingUsersCount > 0 && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
+          {lang === "bn"
+            ? `${pendingUsersCount} জন নতুন নিবন্ধিত সদস্য অ্যাডমিন অনুমোদনের অপেক্ষায় আছেন। নিচে "অনুমোদন" বাটনে ক্লিক করুন।`
+            : `${pendingUsersCount} newly registered member(s) are waiting for admin approval below.`}
         </div>
       )}
 
@@ -420,7 +459,33 @@ export default function AdminMembersPage() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <StatusBadge status={m.status} />
+                        {m.user_status === "pending" ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              {lang === "bn" ? "অপেক্ষমাণ" : "Pending"}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busyId === m.id}
+                              onClick={() => handleApproval(m.id, "approve")}
+                              className="inline-flex items-center gap-1 rounded bg-[#14452f] px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              {busyId === m.id ? <Spinner className="h-3 w-3" /> : <Check className="h-3 w-3" />}
+                              {lang === "bn" ? "অনুমোদন" : "Approve"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === m.id}
+                              onClick={() => handleApproval(m.id, "reject")}
+                              className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              <X className="h-3 w-3" />
+                              {lang === "bn" ? "বাতিল" : "Reject"}
+                            </button>
+                          </div>
+                        ) : (
+                          <StatusBadge status={m.status} />
+                        )}
                       </td>
                     </tr>
                   ))
