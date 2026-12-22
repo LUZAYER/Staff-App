@@ -13,6 +13,20 @@
   --muted: #5b665f;
 }
 
+html.dark {
+  --bg: #0f1612;
+  --surface: #161f1a;
+  --border: #26332c;
+  --primary: #22704e;
+  --primary-hover: #1b5c40;
+  --primary-soft: #1a2d23;
+  --navy: #8cb2e5;
+  --navy-soft: #1a2533;
+  --text: #e6ede8;
+  --muted: #9aa9a0;
+  color-scheme: dark;
+}
+
 html,
 body {
   background-color: var(--bg);
@@ -20,11 +34,75 @@ body {
   font-family: var(--font-noto-bengali), var(--font-inter), system-ui, sans-serif;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 html[lang="en"] body {
   font-family: var(--font-inter), var(--font-noto-bengali), system-ui, sans-serif;
   line-height: 1.55;
+}
+
+/* Smooth Dark Mode Overrides for Institutional Surfaces */
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: var(--surface) !important;
+}
+html.dark .bg-\[\#f7f8f6\],
+html.dark .bg-\[\#fafbf9\] {
+  background-color: #111915 !important;
+}
+html.dark .bg-\[\#f1f4f0\] {
+  background-color: #1e2a23 !important;
+}
+html.dark .bg-\[\#eaf2ed\],
+html.dark .bg-\[\#eaf2ed\]\/70,
+html.dark .bg-\[\#eaf2ed\]\/40 {
+  background-color: #1a2e23 !important;
+}
+html.dark .bg-\[\#edf1f7\] {
+  background-color: #1b2838 !important;
+}
+html.dark .border-\[\#dfe4de\],
+html.dark .border-\[\#eef1ed\],
+html.dark .border-\[\#e6ebe5\],
+html.dark .border-\[\#cde0d4\],
+html.dark .border-\[\#c7d4cb\] {
+  border-color: var(--border) !important;
+}
+html.dark .divide-\[\#eef1ed\] > :not(:first-child) {
+  border-color: var(--border) !important;
+}
+html.dark .text-\[\#14271e\],
+html.dark .text-\[\#1b241f\],
+html.dark .text-\[\#28332d\],
+html.dark .text-\[\#2d3832\],
+html.dark .text-\[\#2f3b34\],
+html.dark .text-\[\#37423c\],
+html.dark .text-\[\#3e4b43\],
+html.dark .text-\[\#424f47\] {
+  color: var(--text) !important;
+}
+html.dark .text-\[\#4e5a53\],
+html.dark .text-\[\#5b665f\],
+html.dark .text-\[\#6b766f\],
+html.dark .text-\[\#78837c\] {
+  color: var(--muted) !important;
+}
+html.dark .text-\[\#14452f\] {
+  color: #6fd3a2 !important;
+}
+html.dark .text-\[\#1b365d\] {
+  color: #9dc0ef !important;
+}
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #111915 !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+html.dark table thead {
+  background-color: #111915 !important;
 }
 
 @media print {
@@ -38,7 +116,7 @@ html[lang="en"] body {
 }
 
 .card-surface {
-  background-color: #ffffff;
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0.625rem;
   box-shadow: 0 1px 2px rgba(20, 69, 47, 0.04);
@@ -57,7 +135,7 @@ html[lang="en"] body {
 }
 
 .btn-outline {
-  background-color: #ffffff;
+  background-color: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 0.5rem;
@@ -66,6 +144,6 @@ html[lang="en"] body {
 }
 
 .btn-outline:hover {
-  background-color: #f1f4f0;
-  border-color: #c8d1c7;
+  background-color: var(--primary-soft);
+  border-color: var(--border);
 }

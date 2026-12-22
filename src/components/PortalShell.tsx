@@ -27,6 +27,7 @@ import {
   CreditCard,
 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
+import { ThemeToggle } from "./ThemeProvider";
 import type { AuthUser } from "@/lib/auth";
 import { cn, pickText } from "@/lib/utils";
 
@@ -216,6 +217,7 @@ export function PortalShell({
           </div>
 
           <div className="flex items-center gap-2.5">
+            <ThemeToggle />
             <Link
               href="/news"
               className="hidden sm:inline-flex rounded-md border border-[#dfe4de] px-2.5 py-1.5 text-xs font-medium text-[#37423c] hover:bg-[#f1f4f0]"
@@ -248,6 +250,16 @@ export function PortalShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">{children}</main>
+        <footer className="border-t border-[#dfe4de] px-4 py-3 text-center text-xs text-[#5b665f] no-print">
+          <a
+            href="https://www.linkedin.com/in/luzayer"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold hover:text-[#14452f] hover:underline"
+          >
+            Developed by LUZAYER
+          </a>
+        </footer>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ShieldCheck, Phone, Mail, MapPin } from "lucide-react";
+import { ShieldCheck, Phone, Mail } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
 
 export function PublicFooter({
@@ -10,10 +10,6 @@ export function PublicFooter({
   settings: Record<string, string>;
 }) {
   const { lang, dict } = useLanguage();
-  const address =
-    lang === "bn"
-      ? settings.org_address_bn || "দিলকুশা বা/এ, মতিঝিল, ঢাকা-১০০০"
-      : settings.org_address_en || "Dilkusha C/A, Motijheel, Dhaka-1000";
 
   return (
     <footer className="border-t border-[#dfe4de] bg-[#12261d] text-[#d9e4de] no-print">
@@ -29,10 +25,6 @@ export function PublicFooter({
             <p className="mt-3 text-sm text-[#b9cabe] leading-relaxed">
               {dict.home.aboutText}
             </p>
-            <p className="mt-2 text-xs text-[#91a798]">
-              {lang === "bn" ? "নিবন্ধন নং:" : "Reg No:"}{" "}
-              {settings.org_reg_no || "স-১২৮৪৯/ঢাকা"}
-            </p>
           </div>
 
           <div>
@@ -44,7 +36,7 @@ export function PublicFooter({
               <li><Link href="/notices" className="hover:text-white">{dict.nav.notices}</Link></li>
               <li><Link href="/events" className="hover:text-white">{dict.nav.events}</Link></li>
               <li><Link href="/committee" className="hover:text-white">{dict.nav.committee}</Link></li>
-              <li><Link href="/join" className="hover:text-white">{dict.nav.join}</Link></li>
+              <li><Link href="/register" className="hover:text-white">{dict.nav.join}</Link></li>
               <li><Link href="/login" className="hover:text-white">{dict.nav.login}</Link></li>
             </ul>
           </div>
@@ -54,17 +46,18 @@ export function PublicFooter({
               {dict.nav.contact}
             </h3>
             <ul className="mt-3 space-y-2.5 text-sm text-[#c7d6cc]">
-              <li className="flex items-start gap-2">
-                <MapPin className="mt-1 h-4 w-4 shrink-0 text-[#86b99c]" />
-                <span>{address}</span>
-              </li>
               <li className="flex items-center gap-2">
                 <Phone className="h-4 w-4 shrink-0 text-[#86b99c]" />
-                <span>{settings.org_phone || "+880 1711-000111"}</span>
+                <span>{settings.org_phone || "+8801517949503"}</span>
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="h-4 w-4 shrink-0 text-[#86b99c]" />
-                <span>{settings.org_email || "info@staffkollanshomiti.org.bd"}</span>
+                <a
+                  href="mailto:luzayer.pro@gmail.com"
+                  className="hover:text-white hover:underline"
+                >
+                  luzayer.pro@gmail.com
+                </a>
               </li>
             </ul>
           </div>
@@ -75,7 +68,14 @@ export function PublicFooter({
             © {new Date().getFullYear()} {dict.brandName}.{" "}
             {lang === "bn" ? "সর্বস্বত্ব সংরক্ষিত।" : "All rights reserved."}
           </p>
-          <p>{dict.brandTagline}</p>
+          <a
+            href="https://www.linkedin.com/in/luzayer"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-[#c7ddd0] hover:text-white hover:underline"
+          >
+            Developed by LUZAYER
+          </a>
         </div>
       </div>
     </footer>

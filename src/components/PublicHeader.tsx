@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
+import { ThemeToggle } from "./ThemeProvider";
 import type { AuthUser } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
@@ -75,6 +76,7 @@ export function PublicHeader({ user }: { user: AuthUser | null }) {
         </nav>
 
         <div className="flex items-center gap-2">
+          <ThemeToggle />
           <button
             type="button"
             onClick={toggleLang}

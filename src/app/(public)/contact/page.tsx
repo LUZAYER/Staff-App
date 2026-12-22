@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Mail, MapPin, Phone, Clock } from "lucide-react";
+import { CheckCircle2, Mail, Phone, Clock } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { Spinner } from "@/components/Spinner";
 
@@ -49,25 +49,12 @@ export default function ContactPage() {
         <div className="lg:col-span-2 space-y-4">
           <div className="card-surface p-5 space-y-4 text-sm">
             <div className="flex items-start gap-3">
-              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#14452f]" />
-              <div>
-                <div className="font-semibold text-[#1b241f]">
-                  {dict.contact.officeAddress}
-                </div>
-                <div className="text-xs text-[#5b665f]">
-                  {lang === "bn"
-                    ? "কক্ষ ৪০২, ৪র্থ তলা, দিলকুশা বা/এ, মতিঝিল, ঢাকা-১০০০"
-                    : "Room 402, 4th Floor, Dilkusha C/A, Motijheel, Dhaka-1000"}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
               <Phone className="mt-0.5 h-5 w-5 shrink-0 text-[#14452f]" />
               <div>
                 <div className="font-semibold text-[#1b241f]">
                   {dict.contact.phoneLabel}
                 </div>
-                <div className="text-xs text-[#5b665f]">+880 1711-000111</div>
+                <div className="text-xs text-[#5b665f]">+8801517949503</div>
               </div>
             </div>
             <div className="flex items-start gap-3">
@@ -76,9 +63,12 @@ export default function ContactPage() {
                 <div className="font-semibold text-[#1b241f]">
                   {dict.contact.emailLabel}
                 </div>
-                <div className="text-xs text-[#5b665f]">
-                  info@staffkollanshomiti.org.bd
-                </div>
+                <a
+                  href="mailto:luzayer.pro@gmail.com"
+                  className="text-xs text-[#5b665f] hover:text-[#14452f] hover:underline"
+                >
+                  luzayer.pro@gmail.com
+                </a>
               </div>
             </div>
             <div className="flex items-start gap-3">
