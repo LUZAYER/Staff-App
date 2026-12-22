@@ -8,6 +8,8 @@ import { formatDate, pickText } from "@/lib/utils";
 
 interface MemberRow {
   id: number;
+  user_id: number | null;
+  role: string | null;
   membership_id: string;
   employee_id: string | null;
   full_name_bn: string;
@@ -138,6 +140,26 @@ export default function AdminMembersPage() {
           : dict.common.success
       );
       await loadData();
+    }
+  };
+
+  const handleRoleChange = async (memberId: number, newRole: string) => {
+    setFeedback(null);
+    const res = await fetch(`/api/members/${memberId}/role`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: newRole }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setFeedback(
+        lang === "bn"
+          ? `ভূমিকা সফলভাবে পরিবর্তন করা হয়েছে: ${newRole}`
+          : `Role updated successfully to ${newRole}`
+      );
+      await loadData();
+    } else {
+      setFeedback(data.error || dict.common.error);
     }
   };
 
@@ -313,13 +335,14 @@ export default function AdminMembersPage() {
                   <th className="px-4 py-3">{dict.member.department}</th>
                   <th className="px-4 py-3">{dict.common.phone}</th>
                   <th className="px-4 py-3">{dict.member.joiningDate}</th>
+                  <th className="px-4 py-3">{lang === "bn" ? "ভূমিকা (Role)" : "Role"}</th>
                   <th className="px-4 py-3">{dict.common.status}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#eef1ed]">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-xs text-[#5b665f]">
+                    <td colSpan={7} className="px-4 py-8 text-center text-xs text-[#5b665f]">
                       {dict.common.loading}
                     </td>
                   </tr>
@@ -343,6 +366,23 @@ export default function AdminMembersPage() {
                       <td className="px-4 py-3 text-xs">{m.phone}</td>
                       <td className="px-4 py-3 text-xs text-[#5b665f]">
                         {formatDate(m.joining_date, lang)}
+                      </td>
+                      <td className="px-4 py-3">
+                        {m.user_id ? (
+                          <select
+                            value={m.role || "member"}
+                            onChange={(e) => handleRoleChange(m.id, e.target.value)}
+                            className="rounded border border-[#dfe4de] bg-white px-2 py-1 text-xs font-medium text-[#1b365d] focus:border-[#14452f]"
+                          >
+                            <option value="member">{lang === "bn" ? "সদস্য" : "Member"}</option>
+                            <option value="committee_member">{lang === "bn" ? "কমিটি সদস্য" : "Committee"}</option>
+                            <option value="accountant">{lang === "bn" ? "কোষাধ্যক্ষ" : "Accountant"}</option>
+                            <option value="admin">{lang === "bn" ? "অ্যাডমিন" : "Admin"}</option>
+                            <option value="super_admin">{lang === "bn" ? "সুপার অ্যাডমিন" : "Super Admin"}</option>
+                          </select>
+                        ) : (
+                          <span className="text-[11px] text-[#78837c]">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={m.status} />

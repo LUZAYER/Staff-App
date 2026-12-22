@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Inter, Noto_Sans_Bengali } from "next/font/google";
 import "./globals.css";
 import { getLangFromCookie } from "@/lib/auth";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { PwaInstaller } from "@/components/PwaInstaller";
+import { NavigationLoader } from "@/components/NavigationLoader";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 
 const inter = Inter({
@@ -58,6 +60,9 @@ export default async function RootLayout({
     <html lang={lang} className={`${inter.variable} ${notoBengali.variable}`}>
       <body className="min-h-screen flex flex-col bg-[#f7f8f6] text-[#1b241f]">
         <LanguageProvider initialLang={lang}>
+          <Suspense fallback={null}>
+            <NavigationLoader />
+          </Suspense>
           {children}
           <PwaInstaller />
         </LanguageProvider>

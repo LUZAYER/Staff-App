@@ -10,7 +10,7 @@ const appSchema = z.object({
   fullNameEn: z.string().min(2),
   guardianName: z.string().optional().nullable(),
   employeeId: z.string().optional().nullable(),
-  designation: z.string().min(2),
+  designation: z.string().optional().nullable(),
   departmentId: z.coerce.number().int().positive().optional().nullable(),
   workplace: z.string().optional().nullable(),
   phone: z.string().min(10),

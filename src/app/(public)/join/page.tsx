@@ -120,10 +120,9 @@ export default function JoinPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#37423c] mb-1">
-                {lang === "bn" ? "পদবি" : "Designation"} *
+                {lang === "bn" ? "পদবি" : "Designation"}
               </label>
               <input
-                required
                 value={form.designation}
                 onChange={(e) => setForm({ ...form, designation: e.target.value })}
                 className="w-full rounded-md border border-[#dfe4de] px-3 py-2 text-sm outline-none focus:border-[#14452f]"
