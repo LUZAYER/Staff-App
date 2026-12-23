@@ -4,33 +4,9 @@ import { useState, useRef } from "react";
 import { Printer, ShieldCheck, KeyRound, CheckCircle2, Camera, UserCircle } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
 import { Spinner } from "./Spinner";
+import { ImageCropperModal } from "./ImageCropperModal";
 import type { AuthUser } from "@/lib/auth";
 import { formatDate, pickText } from "@/lib/utils";
-
-function compressImageToDataUrl(file: File, maxSize = 256): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Could not read file."));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Invalid image file."));
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return reject(new Error("Canvas not supported."));
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 export function ProfileClient({
   user,
@@ -41,6 +17,7 @@ export function ProfileClient({
 }) {
   const { lang, dict } = useLanguage();
   const [photoUrl, setPhotoUrl] = useState<string | null>(member?.photo_url ?? null);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoMsg, setPhotoMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -50,21 +27,29 @@ export function ProfileClient({
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setPhotoMsg(null);
+    const reader = new FileReader();
+    reader.onload = () => setCropSrc(String(reader.result));
+    reader.readAsDataURL(file);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const handleCropConfirm = async (croppedDataUrl: string) => {
     setUploadingPhoto(true);
     setPhotoMsg(null);
     try {
-      const dataUrl = await compressImageToDataUrl(file, 256);
       const res = await fetch("/api/member/photo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ photoUrl: dataUrl }),
+        body: JSON.stringify({ photoUrl: croppedDataUrl }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || dict.common.error);
-      setPhotoUrl(dataUrl);
+      setPhotoUrl(croppedDataUrl);
+      setCropSrc(null);
       setPhotoMsg({
         type: "ok",
         text: lang === "bn" ? "ছবি সফলভাবে আপলোড হয়েছে!" : "Profile photo updated!",
@@ -76,7 +61,6 @@ export function ProfileClient({
       });
     } finally {
       setUploadingPhoto(false);
-      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -107,7 +91,17 @@ export function ProfileClient({
 
   return (
     <div className="space-y-6">
-      {/* Printable Digital Membership Card with Profile Photo Upload */}
+      {cropSrc && (
+        <ImageCropperModal
+          imageSrc={cropSrc}
+          lang={lang}
+          saving={uploadingPhoto}
+          onCancel={() => setCropSrc(null)}
+          onConfirm={handleCropConfirm}
+        />
+      )}
+
+      {/* Printable Digital Membership Card with Profile Photo Upload & Crop */}
       <div className="card-surface overflow-hidden max-w-lg">
         <div className="bg-[#14452f] px-5 py-4 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -143,7 +137,7 @@ export function ProfileClient({
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     className="hidden"
-                    onChange={handlePhotoChange}
+                    onChange={handleFileSelect}
                   />
                   <button
                     type="button"
@@ -178,8 +172,8 @@ export function ProfileClient({
                     ? dict.common.loading
                     : photoUrl
                     ? lang === "bn"
-                      ? "ছবি পরিবর্তন করুন"
-                      : "Change Photo"
+                      ? "ছবি পরিবর্তন / ক্রপ করুন"
+                      : "Change / Crop Photo"
                     : lang === "bn"
                     ? "ছবি আপলোড করুন"
                     : "Upload Photo"}
