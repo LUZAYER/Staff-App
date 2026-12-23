@@ -53,6 +53,22 @@ interface PayAcc {
   name_en: string;
 }
 
+const YEARS = Array.from({ length: 10 }, (_, i) => String(2026 + i));
+const MONTHS = [
+  { value: "01", en: "January", bn: "জানুয়ারি" },
+  { value: "02", en: "February", bn: "ফেব্রুয়ারি" },
+  { value: "03", en: "March", bn: "মার্চ" },
+  { value: "04", en: "April", bn: "এপ্রিল" },
+  { value: "05", en: "May", bn: "মে" },
+  { value: "06", en: "June", bn: "জুন" },
+  { value: "07", en: "July", bn: "জুলাই" },
+  { value: "08", en: "August", bn: "আগস্ট" },
+  { value: "09", en: "September", bn: "সেপ্টেম্বর" },
+  { value: "10", en: "October", bn: "অক্টোবর" },
+  { value: "11", en: "November", bn: "নভেম্বর" },
+  { value: "12", en: "December", bn: "ডিসেম্বর" },
+];
+
 export default function AdminFinancePage() {
   const { lang, dict } = useLanguage();
   const [tab, setTab] = useState<"deposits" | "ledger">("deposits");
@@ -60,6 +76,8 @@ export default function AdminFinancePage() {
   const [err, setErr] = useState<string | null>(null);
 
   // Deposits state
+  const currentYear = String(Math.max(2026, Math.min(2035, new Date().getFullYear())));
+  const currentMonthNum = String(new Date().getMonth() + 1).padStart(2, "0");
   const [selectedMonth, setSelectedMonth] = useState<string>("");
   const [months, setMonths] = useState<string[]>([]);
   const [deposits, setDeposits] = useState<DepositRow[]>([]);
@@ -72,7 +90,8 @@ export default function AdminFinancePage() {
   });
   const [showNewMonth, setShowNewMonth] = useState(false);
   const [newMonthForm, setNewMonthForm] = useState({
-    periodMonth: new Date().toISOString().slice(0, 7),
+    year: currentYear,
+    month: currentMonthNum,
     amount: "1000",
     notes: "",
   });
@@ -149,11 +168,12 @@ export default function AdminFinancePage() {
     setMsg(null);
     setErr(null);
     try {
+      const periodMonth = `${newMonthForm.year}-${newMonthForm.month}`;
       const res = await fetch("/api/finance/contributions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          periodMonth: newMonthForm.periodMonth,
+          periodMonth,
           amount: Number(newMonthForm.amount),
           notes: newMonthForm.notes,
         }),
@@ -340,18 +360,38 @@ export default function AdminFinancePage() {
                   ? "সকল সক্রিয় সদস্যের জন্য নতুন মাসের চাঁদা নির্ধারণ করুন"
                   : "Create Deposit Requirement for All Active Members"}
               </h3>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <label className="block text-xs font-semibold mb-1">
-                    {lang === "bn" ? "মাস ও বছর *" : "Month & Year *"}
+                    {lang === "bn" ? "বছর (Year) *" : "Year *"}
                   </label>
-                  <input
-                    type="month"
+                  <select
                     required
-                    value={newMonthForm.periodMonth}
-                    onChange={(e) => setNewMonthForm({ ...newMonthForm, periodMonth: e.target.value })}
-                    className="w-full rounded-md border border-[#dfe4de] px-3 py-2 text-sm"
-                  />
+                    value={newMonthForm.year}
+                    onChange={(e) => setNewMonthForm({ ...newMonthForm, year: e.target.value })}
+                    className="w-full rounded-md border border-[#dfe4de] bg-white px-3 py-2 text-sm"
+                  >
+                    {YEARS.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    {lang === "bn" ? "মাস (Month) *" : "Month *"}
+                  </label>
+                  <select
+                    required
+                    value={newMonthForm.month}
+                    onChange={(e) => setNewMonthForm({ ...newMonthForm, month: e.target.value })}
+                    className="w-full rounded-md border border-[#dfe4de] bg-white px-3 py-2 text-sm"
+                  >
+                    {MONTHS.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {lang === "bn" ? m.bn : m.en}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">
