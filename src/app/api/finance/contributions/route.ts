@@ -5,9 +5,21 @@ import { createNotification, logAudit, requireApiRole } from "@/lib/auth";
 
 const createReqSchema = z.object({
   periodMonth: z.string().regex(/^\d{4}-\d{2}$/, "Use YYYY-MM format (e.g. 2026-12)."),
-  amount: z.coerce.number().positive("Amount must be greater than zero."),
+  amount: z.coerce.number().positive("Amount must be greater than zero.").optional(),
   notes: z.string().optional().nullable(),
 });
+
+async function getLastDepositAmount(sb: ReturnType<typeof getSupabaseAdmin>): Promise<number> {
+  const { data } = await sb
+    .from("member_contributions")
+    .select("amount, period_month")
+    .order("period_month", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const val = data?.amount ? Number(data.amount) : 0;
+  return val > 0 ? val : 1000;
+}
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiRole(["super_admin", "admin", "accountant", "committee_member"]);
@@ -75,9 +87,12 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const defaultAmount = await getLastDepositAmount(sb);
+
   return NextResponse.json({
     items,
     months,
+    defaultAmount,
     summary: {
       totalExpected,
       totalCollected,
@@ -101,8 +116,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { periodMonth, amount, notes } = parsed.data;
+  const { periodMonth, notes } = parsed.data;
   const sb = getSupabaseAdmin();
+  const amount =
+    parsed.data.amount && parsed.data.amount > 0
+      ? parsed.data.amount
+      : await getLastDepositAmount(sb);
 
   const { data: activeMembers } = await sb
     .from("members")

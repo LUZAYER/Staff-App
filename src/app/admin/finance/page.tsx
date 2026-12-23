@@ -73,9 +73,10 @@ export default function AdminFinancePage() {
   const [showNewMonth, setShowNewMonth] = useState(false);
   const [newMonthForm, setNewMonthForm] = useState({
     periodMonth: new Date().toISOString().slice(0, 7),
-    amount: "500",
+    amount: "1000",
     notes: "",
   });
+  const [defaultDepositAmount, setDefaultDepositAmount] = useState(1000);
   const [creatingMonth, setCreatingMonth] = useState(false);
   const [busyDepositId, setBusyDepositId] = useState<number | null>(null);
 
@@ -111,6 +112,11 @@ export default function AdminFinancePage() {
     setDeposits(data.items || []);
     setMonths(data.months || []);
     if (data.summary) setDepSummary(data.summary);
+    if (data.defaultAmount) {
+      const def = Number(data.defaultAmount);
+      setDefaultDepositAmount(def);
+      setNewMonthForm((f) => ({ ...f, amount: String(def) }));
+    }
     if (!m && data.months?.length && monthOverride === undefined) {
       setSelectedMonth(data.months[0]);
     }
@@ -359,6 +365,11 @@ export default function AdminFinancePage() {
                     onChange={(e) => setNewMonthForm({ ...newMonthForm, amount: e.target.value })}
                     className="w-full rounded-md border border-[#dfe4de] px-3 py-2 text-sm"
                   />
+                  <div className="mt-1 text-[10px] text-[#5b665f]">
+                    {lang === "bn"
+                      ? `গত মাসের ভিত্তিতে ডিফল্ট: ৳${defaultDepositAmount}`
+                      : `Auto-filled from last month (default ৳${defaultDepositAmount})`}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">
