@@ -20,7 +20,6 @@ export async function GET() {
     const { data } = await sb
       .from("welfare_applications")
       .select("*, members(membership_id, full_name_bn, full_name_en, phone)")
-      .eq("organization_id", auth.user.organizationId)
       .order("created_at", { ascending: false });
     const items = (data || []).map((w) => {
       const m = Array.isArray(w.members) ? w.members[0] : w.members;
@@ -57,7 +56,7 @@ export async function POST(req: NextRequest) {
   const d = parsed.data;
   const { data: inserted, error } = await getSupabaseAdmin()
     .from("welfare_applications")
-    .insert({ organization_id: auth.user.organizationId, app_id: appId, member_id: auth.user.memberId, category: d.category, subject: d.subject, description: d.description, requested_amount: d.requestedAmount, status: "submitted" })
+    .insert({ app_id: appId, member_id: auth.user.memberId, category: d.category, subject: d.subject, description: d.description, requested_amount: d.requestedAmount, status: "submitted" })
     .select("id")
     .single();
 

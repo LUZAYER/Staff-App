@@ -28,7 +28,6 @@ export async function GET(req: NextRequest) {
     .select(
       "*, transaction_categories(name_bn, name_en), financial_accounts(name_bn, name_en), journal_entries(entry_no), members(membership_id, full_name_bn, full_name_en)"
     )
-    .eq("organization_id", auth.user.organizationId)
     .order("tx_date", { ascending: false })
     .order("id", { ascending: false })
     .limit(200);

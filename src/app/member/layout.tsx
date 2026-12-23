@@ -18,9 +18,9 @@ export default async function MemberLayout({
 
   const navItems: NavItem[] = [
     { href: "/member", label: dict.member.overview, icon: "dashboard" },
+    { href: "/member/members", label: lang === "bn" ? "সদস্য তালিকা" : "Members", icon: "users" },
     { href: "/member/finance", label: dict.member.myTransactions, icon: "finance" },
     { href: "/member/welfare", label: dict.member.myWelfare, icon: "welfare" },
-    { href: "/member/documents", label: dict.member.myDocuments, icon: "documents" },
     { href: "/member/notifications", label: dict.member.myNotifications, icon: "notifications" },
     { href: "/member/profile", label: dict.member.myProfile, icon: "profile" },
   ];

@@ -19,10 +19,7 @@ export default async function AdminLayout({
     { href: "/admin/finance", label: dict.admin.finance, icon: "finance" },
     { href: "/admin/welfare", label: dict.admin.welfare, icon: "welfare" },
     { href: "/admin/events", label: dict.admin.events, icon: "events" },
-    { href: "/admin/committee", label: dict.admin.committee, icon: "committee" },
-    { href: "/admin/documents", label: dict.admin.documents, icon: "documents" },
     { href: "/admin/reports", label: dict.admin.reports, icon: "reports" },
-    { href: "/admin/audit-logs", label: dict.admin.auditLogs, icon: "audit" },
     { href: "/admin/settings", label: dict.admin.settings, icon: "settings" },
   ];
 

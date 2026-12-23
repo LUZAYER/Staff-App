@@ -47,8 +47,7 @@ export async function GET(req: NextRequest) {
 
   let query = sb
     .from("news_posts")
-    .select("*, news_categories!inner(slug, name_bn, name_en, badge_color)", { count: "exact" })
-    .eq("organization_id", user.organizationId);
+    .select("*, news_categories!inner(slug, name_bn, name_en, badge_color)", { count: "exact" });
 
   if (!canViewAll) {
     query = query.eq("status", "published");
@@ -125,7 +124,6 @@ export async function POST(req: NextRequest) {
   const { data: inserted, error } = await sb
     .from("news_posts")
     .insert({
-      organization_id: auth.user.organizationId,
       slug,
       category_id: d.categoryId,
       title_bn: d.titleBn,

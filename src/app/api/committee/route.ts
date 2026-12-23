@@ -8,7 +8,6 @@ export async function GET() {
   const { data } = await getSupabaseAdmin()
     .from("committee_members")
     .select("*")
-    .eq("organization_id", auth.user.organizationId)
     .eq("is_active", true)
     .order("display_order", { ascending: true });
   return NextResponse.json({ items: data || [] });
@@ -24,7 +23,6 @@ export async function POST(req: NextRequest) {
   const { data: inserted, error } = await getSupabaseAdmin()
     .from("committee_members")
     .insert({
-      organization_id: auth.user.organizationId,
       full_name_bn: body.fullNameBn,
       full_name_en: body.fullNameEn,
       position_bn: body.positionBn,

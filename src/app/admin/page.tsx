@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { getLangFromCookie, requirePageRole, ADMIN_ROLES } from "@/lib/auth";
+import { getLangFromCookie } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { getFinancialSummary, getMonthlyTrend } from "@/lib/finance";
 import { formatCurrency, formatDate, formatNumber, pickText } from "@/lib/utils";
@@ -8,7 +8,6 @@ import { AdminCharts } from "@/components/AdminCharts";
 import { StatusBadge } from "@/components/StatusBadge";
 
 export default async function AdminOverviewPage() {
-  const user = await requirePageRole(ADMIN_ROLES);
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);
   const sb = getSupabaseAdmin();
@@ -80,26 +79,6 @@ export default async function AdminOverviewPage() {
 
   return (
     <div className="space-y-6">
-      {/* SaaS Organization Workspace & Invite Code Banner */}
-      <div className="card-surface p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-[#14452f]">
-        <div>
-          <div className="text-xs font-medium text-[#5b665f]">
-            {lang === "bn" ? "আপনার সংগঠন" : "Active Organization"}
-          </div>
-          <div className="text-base font-bold text-[#14271e]">
-            {pickText(lang, user.organizationNameBn, user.organizationNameEn)}
-          </div>
-        </div>
-        <div className="flex items-center gap-2 rounded-lg border border-[#cde0d4] bg-[#eaf2ed] px-3.5 py-2">
-          <span className="text-xs text-[#2b4a3a]">
-            {lang === "bn" ? "সদস্য জয়েন কোড:" : "Join Code:"}
-          </span>
-          <span className="font-mono text-sm font-bold tracking-wider text-[#14452f]">
-            {user.organizationJoinCode}
-          </span>
-        </div>
-      </div>
-
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {kpis.map((kpi) => (
           <div key={kpi.label} className="card-surface p-4 sm:p-5">

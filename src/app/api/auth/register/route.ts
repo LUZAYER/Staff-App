@@ -5,7 +5,6 @@ import { createNotification, hashPassword, logAudit } from "@/lib/auth";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 
 const registerSchema = z.object({
-  joinCode: z.string().min(4, "Organization join code is required."),
   phone: z.string().min(10),
   password: z.string().min(8, "Password must be at least 8 characters."),
   fullNameBn: z.string().min(2, "Full name in Bangla is required."),
@@ -42,22 +41,6 @@ export async function POST(req: NextRequest) {
     }
 
     const sb = getSupabaseAdmin();
-
-    // Look up target organization by join code
-    const normalizedCode = d.joinCode.trim().toUpperCase();
-    const { data: org } = await sb
-      .from("organizations")
-      .select("id, name_en, status")
-      .eq("join_code", normalizedCode)
-      .maybeSingle();
-
-    if (!org || org.status !== "active") {
-      return NextResponse.json(
-        { error: "Invalid or inactive organization join code. Please verify with your admin." },
-        { status: 404 }
-      );
-    }
-
     const { data: existing } = await sb
       .from("users")
       .select("id")
@@ -74,7 +57,6 @@ export async function POST(req: NextRequest) {
     const { data: newUser, error: uErr } = await sb
       .from("users")
       .insert({
-        organization_id: org.id,
         phone,
         full_name_bn: d.fullNameBn.trim(),
         full_name_en: d.fullNameEn.trim(),
@@ -99,14 +81,10 @@ export async function POST(req: NextRequest) {
       await sb.from("user_roles").insert({ user_id: newUser.id, role_id: memberRole.id });
     }
 
-    const { count } = await sb
-      .from("members")
-      .select("*", { count: "exact", head: true })
-      .eq("organization_id", org.id);
-    const membershipId = `${normalizedCode}-${String((count ?? 0) + 1).padStart(3, "0")}`;
+    const { count } = await sb.from("members").select("*", { count: "exact", head: true });
+    const membershipId = `SKS-${new Date().getFullYear()}-${String((count ?? 0) + 1).padStart(3, "0")}`;
 
     await sb.from("members").insert({
-      organization_id: org.id,
       user_id: newUser.id,
       membership_id: membershipId,
       employee_id: d.employeeId?.trim() || null,
@@ -127,12 +105,11 @@ export async function POST(req: NextRequest) {
       nominee_relation: d.nomineeRelation?.trim() || null,
     });
 
-    // Notify only THIS organization's active admins / super_admins
+    // Notify all active admins / super_admins about the new registration pending approval
     const { data: adminRoleRows } = await sb
       .from("user_roles")
-      .select("user_id, roles!inner(name), users!inner(organization_id)")
-      .in("roles.name", ["super_admin", "admin"])
-      .eq("users.organization_id", org.id);
+      .select("user_id, roles!inner(name)")
+      .in("roles.name", ["super_admin", "admin"]);
 
     const adminIds = Array.from(
       new Set((adminRoleRows || []).map((r) => Number(r.user_id)))

@@ -1,0 +1,165 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { createNotification, logAudit, requireApiRole } from "@/lib/auth";
+
+const createReqSchema = z.object({
+  periodMonth: z.string().regex(/^\d{4}-\d{2}$/, "Use YYYY-MM format (e.g. 2026-12)."),
+  amount: z.coerce.number().positive("Amount must be greater than zero."),
+  notes: z.string().optional().nullable(),
+});
+
+export async function GET(req: NextRequest) {
+  const auth = await requireApiRole(["super_admin", "admin", "accountant", "committee_member"]);
+  if (auth.error) return auth.error;
+
+  const monthParam = new URL(req.url).searchParams.get("month") || "";
+  const sb = getSupabaseAdmin();
+
+  // Fetch all distinct available months so the UI dropdown always has them
+  const { data: allMonthsData } = await sb
+    .from("member_contributions")
+    .select("period_month")
+    .order("period_month", { ascending: false });
+
+  const months = Array.from(
+    new Set((allMonthsData || []).map((r) => String(r.period_month)))
+  );
+
+  let query = sb
+    .from("member_contributions")
+    .select(
+      "id, member_id, period_month, amount, status, paid_at, notes, transaction_id, members!inner(id, membership_id, full_name_bn, full_name_en, phone, photo_url)"
+    )
+    .order("period_month", { ascending: false });
+
+  if (monthParam && monthParam !== "all") {
+    query = query.eq("period_month", monthParam);
+  }
+
+  const { data } = await query;
+
+  const items = (data || []).map((c) => {
+    const m = Array.isArray(c.members) ? c.members[0] : c.members;
+    return {
+      id: c.id,
+      member_id: c.member_id,
+      period_month: c.period_month,
+      amount: Number(c.amount),
+      status: c.status,
+      paid_at: c.paid_at,
+      notes: c.notes,
+      transaction_id: c.transaction_id,
+      membership_id: m?.membership_id ?? "",
+      full_name_bn: m?.full_name_bn ?? "",
+      full_name_en: m?.full_name_en ?? "",
+      phone: m?.phone ?? "",
+      photo_url: m?.photo_url ?? null,
+    };
+  });
+
+  let totalExpected = 0;
+  let totalCollected = 0;
+  let totalDue = 0;
+  let paidCount = 0;
+  let pendingCount = 0;
+
+  for (const item of items) {
+    totalExpected += item.amount;
+    if (item.status === "paid") {
+      totalCollected += item.amount;
+      paidCount += 1;
+    } else if (item.status === "pending") {
+      totalDue += item.amount;
+      pendingCount += 1;
+    }
+  }
+
+  return NextResponse.json({
+    items,
+    months,
+    summary: {
+      totalExpected,
+      totalCollected,
+      totalDue,
+      paidCount,
+      pendingCount,
+    },
+  });
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await requireApiRole(["super_admin", "admin", "accountant"]);
+  if (auth.error) return auth.error;
+
+  const body = await req.json();
+  const parsed = createReqSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid deposit requirement." },
+      { status: 400 }
+    );
+  }
+
+  const { periodMonth, amount, notes } = parsed.data;
+  const sb = getSupabaseAdmin();
+
+  const { data: activeMembers } = await sb
+    .from("members")
+    .select("id, user_id")
+    .is("deleted_at", null)
+    .eq("status", "active");
+
+  if (!activeMembers || activeMembers.length === 0) {
+    return NextResponse.json(
+      { error: "No active members found to assign deposits." },
+      { status: 400 }
+    );
+  }
+
+  const rows = activeMembers.map((m) => ({
+    member_id: m.id,
+    period_month: periodMonth,
+    amount,
+    status: "pending",
+    notes: notes?.trim() || null,
+  }));
+
+  const { error } = await sb
+    .from("member_contributions")
+    .upsert(rows, { onConflict: "member_id,period_month", ignoreDuplicates: true });
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  const recipientUserIds = activeMembers
+    .map((m) => (m.user_id ? Number(m.user_id) : null))
+    .filter((id): id is number => id !== null);
+
+  if (recipientUserIds.length > 0) {
+    await createNotification({
+      type: "finance",
+      titleBn: `নতুন মাসিক চাঁদার নোটিশ (${periodMonth})`,
+      titleEn: `New Monthly Deposit Due (${periodMonth})`,
+      messageBn: `${periodMonth} মাসের জন্য ৳${amount} চাঁদা নির্ধারণ করা হয়েছে। অনুগ্রহ করে পরিশোধ করুন।`,
+      messageEn: `Monthly deposit of BDT ${amount} is now due for ${periodMonth}.`,
+      linkUrl: "/member/finance",
+      recipientUserIds,
+      createdBy: auth.user.id,
+    });
+  }
+
+  await logAudit({
+    actor: auth.user,
+    action: "MONTHLY_DEPOSIT_CREATED",
+    entityType: "member_contributions",
+    entityId: periodMonth,
+    details: { periodMonth, amount, memberCount: activeMembers.length },
+  });
+
+  return NextResponse.json(
+    { ok: true, periodMonth, memberCount: activeMembers.length },
+    { status: 201 }
+  );
+}
