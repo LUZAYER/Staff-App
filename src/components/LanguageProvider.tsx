@@ -29,6 +29,10 @@ export function LanguageProvider({
   const setLang = async (next: Lang) => {
     if (next === lang) return;
     setSwitching(true);
+    const label = next === "bn" ? "বাংলায় পরিবর্তন হচ্ছে" : "Switching to English";
+    window.dispatchEvent(
+      new CustomEvent("sks:loading", { detail: { active: true, label } })
+    );
     try {
       setLangState(next);
       document.documentElement.lang = next;
@@ -38,7 +42,11 @@ export function LanguageProvider({
         body: JSON.stringify({ lang: next }),
       });
       router.refresh();
+      await new Promise((r) => setTimeout(r, 420));
     } finally {
+      window.dispatchEvent(
+        new CustomEvent("sks:loading", { detail: { active: false } })
+      );
       setSwitching(false);
     }
   };

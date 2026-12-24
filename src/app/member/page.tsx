@@ -91,31 +91,55 @@ export default async function MemberOverviewPage() {
         </Link>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="card-surface p-5">
-          <div className="text-xs font-medium text-[#5b665f]">{dict.member.totalPaid}</div>
-          <div className="mt-2 text-2xl font-bold text-[#14452f]">
+      <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
+        <Link
+          href="/member/finance"
+          className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#14452f] hover:shadow-md active:scale-[0.97]"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
+            <span>{dict.member.totalPaid}</span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#14452f]" />
+          </div>
+          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#14452f]">
             {formatCurrency(finance.paidContributions, lang)}
           </div>
-        </div>
-        <div className="card-surface p-5">
-          <div className="text-xs font-medium text-[#5b665f]">{dict.member.pendingDues}</div>
-          <div className="mt-2 text-2xl font-bold text-amber-700">
+        </Link>
+        <Link
+          href="/member/finance"
+          className="card-surface group block p-4 sm:p-5 transition-all hover:border-amber-600 hover:shadow-md active:scale-[0.97]"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
+            <span>{dict.member.pendingDues}</span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-amber-700" />
+          </div>
+          <div className="mt-2 text-xl sm:text-2xl font-bold text-amber-700">
             {formatCurrency(finance.pendingDues, lang)}
           </div>
-        </div>
-        <div className="card-surface p-5">
-          <div className="text-xs font-medium text-[#5b665f]">{dict.member.welfareReceived}</div>
-          <div className="mt-2 text-2xl font-bold text-[#1b365d]">
+        </Link>
+        <Link
+          href="/member/loans"
+          className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#1b365d] hover:shadow-md active:scale-[0.97]"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
+            <span>{dict.member.welfareReceived}</span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#1b365d]" />
+          </div>
+          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#1b365d]">
             {formatCurrency(finance.welfareReceived, lang)}
           </div>
-        </div>
-        <div className="card-surface p-5">
-          <div className="text-xs font-medium text-[#5b665f]">{dict.member.openApps}</div>
-          <div className="mt-2 text-2xl font-bold text-[#1b241f]">
+        </Link>
+        <Link
+          href="/member/loans"
+          className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#14452f] hover:shadow-md active:scale-[0.97]"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
+            <span>{dict.member.openApps}</span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#14452f]" />
+          </div>
+          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#1b241f]">
             {formatNumber(openAppsCount, lang)}
           </div>
-        </div>
+        </Link>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

@@ -14,6 +14,7 @@ export function NavigationLoader() {
   const searchParams = useSearchParams();
   const [active, setActive] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [label, setLabel] = useState<string>("লোড হচ্ছে");
 
   useEffect(() => {
     if (active) {
@@ -21,6 +22,7 @@ export function NavigationLoader() {
       const doneTimer = setTimeout(() => {
         setActive(false);
         setProgress(0);
+        setLabel("লোড হচ্ছে");
       }, 240);
       return () => clearTimeout(doneTimer);
     }
@@ -30,7 +32,19 @@ export function NavigationLoader() {
     let trickleTimer: ReturnType<typeof setInterval> | null = null;
     let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const startLoading = () => {
+    const stopLoading = () => {
+      setProgress(100);
+      if (trickleTimer) clearInterval(trickleTimer);
+      if (safetyTimer) clearTimeout(safetyTimer);
+      setTimeout(() => {
+        setActive(false);
+        setProgress(0);
+        setLabel("লোড হচ্ছে");
+      }, 220);
+    };
+
+    const startLoading = (customLabel?: string) => {
+      setLabel(customLabel || "লোড হচ্ছে");
       setActive(true);
       setProgress(22);
       if (trickleTimer) clearInterval(trickleTimer);
@@ -41,7 +55,17 @@ export function NavigationLoader() {
       safetyTimer = setTimeout(() => {
         setActive(false);
         setProgress(0);
+        setLabel("লোড হচ্ছে");
       }, 7000);
+    };
+
+    const handleCustomLoading = (e: Event) => {
+      const detail = (e as CustomEvent<{ active?: boolean; label?: string }>).detail;
+      if (detail?.active) {
+        startLoading(detail.label);
+      } else {
+        stopLoading();
+      }
     };
 
     const handleClick = (e: MouseEvent) => {
@@ -71,8 +95,10 @@ export function NavigationLoader() {
     };
 
     document.addEventListener("click", handleClick, true);
+    window.addEventListener("sks:loading", handleCustomLoading);
     return () => {
       document.removeEventListener("click", handleClick, true);
+      window.removeEventListener("sks:loading", handleCustomLoading);
       if (trickleTimer) clearInterval(trickleTimer);
       if (safetyTimer) clearTimeout(safetyTimer);
     };
@@ -111,7 +137,7 @@ export function NavigationLoader() {
                 স্টাফ কল্যাণ সমিতি
               </div>
               <div className="mt-1 flex items-center justify-center gap-1.5 text-sm font-medium text-[#5b665f]">
-                <span>লোড হচ্ছে</span>
+                <span>{label}</span>
                 <span className="inline-flex gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#14452f] animate-bounce [animation-delay:0ms]" />
                   <span className="h-1.5 w-1.5 rounded-full bg-[#14452f] animate-bounce [animation-delay:150ms]" />
