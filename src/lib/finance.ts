@@ -208,7 +208,7 @@ export async function getFinancialSummary() {
       sb
         .from("member_contributions")
         .select("amount")
-        .eq("status", "pending"),
+        .in("status", ["pending", "submitted"]),
     ]);
 
   let totalIncome = 0;
@@ -291,7 +291,7 @@ export async function getMemberFinancialSummary(memberId: number) {
   for (const c of contribs || []) {
     const amt = Number(c.amount || 0);
     if (c.status === "paid") paidContributions += amt;
-    else if (c.status === "pending") {
+    else if (c.status === "pending" || c.status === "submitted") {
       pendingDues += amt;
       pendingMonths += 1;
     }
@@ -303,4 +303,79 @@ export async function getMemberFinancialSummary(memberId: number) {
   );
 
   return { paidContributions, pendingDues, pendingMonths, welfareReceived };
+}
+
+/**
+ * Returns the current YYYY-MM string in Bangladesh timezone (Asia/Dhaka).
+ */
+export function getCurrentDhakaMonth(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === "year")?.value || String(new Date().getFullYear());
+  const m = parts.find((p) => p.type === "month")?.value || String(new Date().getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+/**
+ * Assigns a pending monthly deposit record for a newly added/approved active member
+ * starting from their joining month (or the current month in Asia/Dhaka).
+ * Reuses that month's deposit rate if already set, otherwise the latest month's rate,
+ * otherwise defaults to 1000 BDT.
+ */
+export async function assignCurrentMonthDepositForMember(params: {
+  memberId: number;
+  periodMonth?: string | null;
+}): Promise<{ periodMonth: string; amount: number } | null> {
+  const sb = getSupabaseAdmin();
+  const periodMonth =
+    params.periodMonth && /^\d{4}-\d{2}$/.test(params.periodMonth)
+      ? params.periodMonth
+      : getCurrentDhakaMonth();
+
+  // Check if that month already has a deposit rate set
+  const { data: sameMonth } = await sb
+    .from("member_contributions")
+    .select("amount")
+    .eq("period_month", periodMonth)
+    .limit(1)
+    .maybeSingle();
+
+  let amount = sameMonth?.amount ? Number(sameMonth.amount) : 0;
+
+  if (amount <= 0) {
+    const { data: latest } = await sb
+      .from("member_contributions")
+      .select("amount, period_month")
+      .order("period_month", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    amount = latest?.amount ? Number(latest.amount) : 0;
+  }
+
+  if (amount <= 0) {
+    amount = 1000;
+  }
+
+  const { error } = await sb
+    .from("member_contributions")
+    .upsert(
+      {
+        member_id: params.memberId,
+        period_month: periodMonth,
+        amount,
+        status: "pending",
+        notes: `Auto-assigned from joining month (${periodMonth})`,
+      },
+      { onConflict: "member_id,period_month", ignoreDuplicates: true }
+    );
+
+  if (error) {
+    console.error("Failed to auto-assign monthly deposit for new member:", error);
+    return null;
+  }
+
+  return { periodMonth, amount };
 }

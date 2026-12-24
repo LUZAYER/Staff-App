@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createNotification, logAudit, requireApiRole } from "@/lib/auth";
+import { assignCurrentMonthDepositForMember } from "@/lib/finance";
 
 const approvalSchema = z.object({
   decision: z.enum(["approve", "reject"]),
@@ -49,13 +50,21 @@ export async function PATCH(
   ]);
 
   if (isApprove) {
+    const assigned = await assignCurrentMonthDepositForMember({
+      memberId: Number(member.id),
+    });
+
     await createNotification({
       type: "system",
       titleBn: "আপনার নিবন্ধন অনুমোদিত হয়েছে",
       titleEn: "Your Registration Has Been Approved",
-      messageBn: `স্টাফ কল্যাণ সমিতিতে স্বাগতম! আপনার সদস্য আইডি: ${member.membership_id}। এখন আপনি লগইন করতে পারবেন।`,
-      messageEn: `Welcome to Staff Kollan Shomiti! Your Membership ID is ${member.membership_id}. You can now sign in.`,
-      linkUrl: "/login",
+      messageBn: assigned
+        ? `স্টাফ কল্যাণ সমিতিতে স্বাগতম! আপনার সদস্য আইডি: ${member.membership_id}। ${assigned.periodMonth} মাসের মাসিক চাঁদা ৳${assigned.amount} আপনার অ্যাকাউন্টে বকেয়া হিসেবে যুক্ত করা হয়েছে।`
+        : `স্টাফ কল্যাণ সমিতিতে স্বাগতম! আপনার সদস্য আইডি: ${member.membership_id}। এখন আপনি লগইন করতে পারবেন।`,
+      messageEn: assigned
+        ? `Welcome to Staff Kollan Shomiti! Your Membership ID is ${member.membership_id}. Your monthly deposit of BDT ${assigned.amount} for ${assigned.periodMonth} is now due in your account.`
+        : `Welcome to Staff Kollan Shomiti! Your Membership ID is ${member.membership_id}. You can now sign in.`,
+      linkUrl: assigned ? "/member/finance" : "/login",
       recipientUserIds: [Number(member.user_id)],
       createdBy: auth.user.id,
     });

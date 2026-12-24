@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { logAudit, requireApiRole } from "@/lib/auth";
+import { assignCurrentMonthDepositForMember } from "@/lib/finance";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 
 const memberSchema = z.object({
@@ -132,6 +133,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error?.message || "Failed to create member" }, { status: 400 });
   }
 
-  await logAudit({ actor: auth.user, action: "MEMBER_CREATED", entityType: "member", entityId: inserted.id, details: { membershipId } });
-  return NextResponse.json({ id: inserted.id, membershipId }, { status: 201 });
+  let assignedDeposit: { periodMonth: string; amount: number } | null = null;
+  if (d.status === "active") {
+    const joinMonth = /^\d{4}-\d{2}/.test(d.joiningDate) ? d.joiningDate.slice(0, 7) : undefined;
+    assignedDeposit = await assignCurrentMonthDepositForMember({
+      memberId: Number(inserted.id),
+      periodMonth: joinMonth,
+    });
+  }
+
+  await logAudit({
+    actor: auth.user,
+    action: "MEMBER_CREATED",
+    entityType: "member",
+    entityId: inserted.id,
+    details: { membershipId, assignedDeposit },
+  });
+  return NextResponse.json({ id: inserted.id, membershipId, assignedDeposit }, { status: 201 });
 }
