@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createNotification, logAudit, requireApiRole } from "@/lib/auth";
-import { postFinancialTransaction } from "@/lib/finance";
+import { getFinancialSummary, postFinancialTransaction } from "@/lib/finance";
 
 const decisionSchema = z.object({
   decision: z.enum(["approve", "reject"]),
@@ -70,9 +70,22 @@ export async function PATCH(
     return NextResponse.json({ ok: true, status: "rejected" });
   }
 
-  // APPROVE & ISSUE: deduct principal from collected money + create 10 EMIs
+  // APPROVE & ISSUE: check available savings balance first!
   const principal = Number(loan.principal_amount);
   const monthlyEmi = Number(loan.monthly_emi);
+  const finance = await getFinancialSummary();
+
+  if (finance.availableBalance < principal) {
+    return NextResponse.json(
+      {
+        error: `সঞ্চয় তহবিলে পর্যাপ্ত টাকা নেই। প্রয়োজন: ৳${principal}, বর্তমান স্থিতি: ৳${finance.availableBalance}। / Not enough money in savings (Need ৳${principal}, Available ৳${finance.availableBalance}).`,
+        insufficientFunds: true,
+        availableBalance: finance.availableBalance,
+      },
+      { status: 400 }
+    );
+  }
+
   const issuedDate = new Date().toISOString().slice(0, 10);
   const dueDate12m = addMonths(issuedDate, 12);
 

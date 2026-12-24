@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createNotification, hasRole, logAudit, requireApiAuth, requireApiRole } from "@/lib/auth";
-import { postFinancialTransaction } from "@/lib/finance";
+import { getFinancialSummary, postFinancialTransaction } from "@/lib/finance";
 import { generateRefCode } from "@/lib/utils";
 
 const createLoanSchema = z.object({
@@ -68,7 +68,13 @@ export async function GET() {
     };
   });
 
-  return NextResponse.json({ items });
+  let availableBalance: number | null = null;
+  if (isStaff) {
+    const fin = await getFinancialSummary();
+    availableBalance = fin.availableBalance;
+  }
+
+  return NextResponse.json({ items, availableBalance });
 }
 
 export async function POST(req: NextRequest) {
@@ -100,6 +106,18 @@ export async function POST(req: NextRequest) {
 
   if (!member) {
     return NextResponse.json({ error: "Member not found." }, { status: 404 });
+  }
+
+  // Enforce available savings check before issuing a loan
+  const finCheck = await getFinancialSummary();
+  if (finCheck.availableBalance < principal) {
+    return NextResponse.json(
+      {
+        error: `সঞ্চয় তহবিলে পর্যাপ্ত টাকা নেই। প্রয়োজন: ৳${principal}, বর্তমান স্থিতি: ৳${finCheck.availableBalance}। / Not enough money in savings (Need ৳${principal}, Available ৳${finCheck.availableBalance}).`,
+        insufficientFunds: true,
+      },
+      { status: 400 }
+    );
   }
 
   // Record loan disbursement expense so collected balance decreases immediately

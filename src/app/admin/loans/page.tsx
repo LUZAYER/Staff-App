@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Check, AlertTriangle, X } from "lucide-react";
+import { Plus, Check, AlertTriangle, X, Wallet } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Spinner } from "@/components/Spinner";
@@ -29,10 +29,13 @@ interface LoanRow {
   issued_date: string;
   due_date_12m: string;
   status: string;
+  notes: string | null;
   is_past_12m: boolean;
   member_name_bn: string;
   member_name_en: string;
   membership_id: string;
+  member_phone: string;
+  photo_url: string | null;
   installments: Installment[];
 }
 
@@ -46,6 +49,7 @@ interface SimpleMember {
 export default function AdminLoansPage() {
   const { lang, dict } = useLanguage();
   const [loans, setLoans] = useState<LoanRow[]>([]);
+  const [availableBalance, setAvailableBalance] = useState<number>(0);
   const [members, setMembers] = useState<SimpleMember[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [memberId, setMemberId] = useState("");
@@ -65,6 +69,9 @@ export default function AdminLoansPage() {
     const lData = await lRes.json();
     const mData = await mRes.json();
     setLoans(lData.items || []);
+    if (typeof lData.availableBalance === "number") {
+      setAvailableBalance(lData.availableBalance);
+    }
     setMembers(mData.items || []);
   }, []);
 
@@ -73,6 +80,8 @@ export default function AdminLoansPage() {
   }, [load]);
 
   const emiPreview = Number(amount) > 0 ? Math.round((Number(amount) / 10) * 100) / 100 : 0;
+  const pendingRequests = loans.filter((l) => l.status === "requested");
+  const otherLoans = loans.filter((l) => l.status !== "requested");
 
   const handleIssueLoan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,6 +114,35 @@ export default function AdminLoansPage() {
       setErr(e2 instanceof Error ? e2.message : dict.common.error);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleLoanDecision = async (loanId: number, decision: "approve" | "reject") => {
+    setBusyId(`dec-${loanId}`);
+    setMsg(null);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/loans/${loanId}/decision`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || dict.common.error);
+      setMsg(
+        decision === "approve"
+          ? lang === "bn"
+            ? "ঋণের আবেদন অনুমোদিত ও পরিশোধিত! ১০ মাসের কিস্তি তৈরি হয়েছে।"
+            : "Approved & Paid! 10 monthly EMIs have been created."
+          : lang === "bn"
+          ? "ঋণের আবেদন বাতিল (Declined) করা হয়েছে।"
+          : "Loan request declined."
+      );
+      await load();
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : dict.common.error);
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -158,35 +196,6 @@ export default function AdminLoansPage() {
     }
   };
 
-  const handleLoanDecision = async (loanId: number, decision: "approve" | "reject") => {
-    setBusyId(`dec-${loanId}`);
-    setMsg(null);
-    setErr(null);
-    try {
-      const res = await fetch(`/api/loans/${loanId}/decision`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || dict.common.error);
-      setMsg(
-        decision === "approve"
-          ? lang === "bn"
-            ? "ঋণের আবেদন অনুমোদিত ও ১০ মাসের কিস্তি তৈরি হয়েছে!"
-            : "Loan request approved, issued, and 10 EMIs created!"
-          : lang === "bn"
-          ? "ঋণের আবেদন বাতিল করা হয়েছে।"
-          : "Loan request rejected."
-      );
-      await load();
-    } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : dict.common.error);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -196,10 +205,11 @@ export default function AdminLoansPage() {
           </h2>
           <p className="text-sm text-[#5b665f]">
             {lang === "bn"
-              ? "১০ মাসের সহজ কিস্তি। ১২ মাসের মধ্যে পরিশোধ না করলে অবশিষ্ট টাকার ওপর ১০% বৃদ্ধি।"
-              : "10-month EMI schedule. 10% increase applies if unpaid after 12 months."}
+              ? "সদস্যদের টাকার আবেদন অনুমোদন করুন, ১০ মাসের কিস্তি ট্র্যাক করুন।"
+              : "Approve member money requests and track 10-month EMI repayments."}
           </p>
         </div>
+
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
@@ -210,9 +220,31 @@ export default function AdminLoansPage() {
         </button>
       </div>
 
+      {/* Live Available Savings Card */}
+      <div className="card-surface flex items-center justify-between gap-4 p-5 border-l-4 border-l-[#14452f]">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#eaf2ed] text-[#14452f]">
+            <Wallet className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="text-xs font-medium text-[#5b665f]">
+              {lang === "bn" ? "বর্তমান সঞ্চয় তহবিল (উপলব্ধ)" : "Available Money in Savings"}
+            </div>
+            <div className="text-2xl font-bold text-[#14452f]">
+              {formatCurrency(availableBalance, lang)}
+            </div>
+          </div>
+        </div>
+        <div className="text-right text-xs text-[#5b665f]">
+          {lang === "bn" ? "অপেক্ষমাণ আবেদন" : "Pending Requests"}
+          <div className="text-lg font-bold text-amber-700">{pendingRequests.length}</div>
+        </div>
+      </div>
+
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm font-medium text-emerald-800">{msg}</div>}
       {err && <div className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm font-medium text-red-800">{err}</div>}
 
+      {/* Direct Issue Loan Form */}
       {showForm && (
         <form onSubmit={handleIssueLoan} className="card-surface p-6 space-y-4">
           <h3 className="text-base font-bold text-[#14271e]">
@@ -252,6 +284,13 @@ export default function AdminLoansPage() {
                     : `Monthly EMI (10 months): ${formatCurrency(emiPreview, lang)} / month`}
                 </div>
               )}
+              {Number(amount) > availableBalance && (
+                <div className="mt-1 text-xs font-bold text-red-700">
+                  {lang === "bn"
+                    ? "সঞ্চয়ে পর্যাপ্ত টাকা নেই!"
+                    : "Not enough money in savings!"}
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-sm font-bold mb-1.5">{lang === "bn" ? "তারিখ" : "Issued Date"}</label>
@@ -273,7 +312,11 @@ export default function AdminLoansPage() {
             </div>
           </div>
           <div className="flex gap-3">
-            <button type="submit" disabled={saving} className="btn-primary min-h-[46px] inline-flex items-center gap-2 px-6 py-2 text-sm disabled:opacity-60 cursor-pointer">
+            <button
+              type="submit"
+              disabled={saving || Number(amount) > availableBalance}
+              className="btn-primary min-h-[46px] inline-flex items-center gap-2 px-6 py-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
               {saving && <Spinner />}
               {saving ? dict.common.loading : dict.common.save}
             </button>
@@ -284,61 +327,126 @@ export default function AdminLoansPage() {
         </form>
       )}
 
-      {/* Loans List */}
-      <div className="space-y-5">
-        {loans.length === 0 ? (
-          <div className="card-surface p-10 text-center text-sm text-[#5b665f]">
+      {/* SECTION 1: PENDING USER MONEY REQUESTS */}
+      <div className="space-y-3">
+        <h3 className="text-lg font-bold text-[#14271e]">
+          {lang === "bn" ? "সদস্যদের টাকার আবেদন (অনুমোদনের অপেক্ষায়)" : "Member Money Requests (Pending Approval)"}
+          <span className="ml-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+            {pendingRequests.length}
+          </span>
+        </h3>
+
+        {pendingRequests.length === 0 ? (
+          <div className="card-surface p-6 text-center text-sm text-[#5b665f]">
+            {lang === "bn" ? "বর্তমানে কোনো অপেক্ষমাণ আবেদন নেই।" : "No pending loan requests."}
+          </div>
+        ) : (
+          pendingRequests.map((loan) => {
+            const notEnoughFunds = availableBalance < loan.principal_amount;
+            return (
+              <div
+                key={loan.id}
+                className="card-surface p-5 space-y-4 border-l-4 border-l-amber-500"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    {loan.photo_url ? (
+                      <img src={loan.photo_url} alt="" className="h-12 w-12 rounded-full object-cover border border-[#dfe4de]" />
+                    ) : (
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#14452f] text-sm font-bold text-white">
+                        {(loan.member_name_en || loan.member_name_bn || "S").slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <div>
+                      <div className="font-mono text-xs text-[#1b365d]">{loan.loan_code}</div>
+                      <div className="text-base font-bold text-[#14271e]">
+                        {pickText(lang, loan.member_name_bn, loan.member_name_en)} ({loan.membership_id})
+                      </div>
+                      <div className="text-xs text-[#5b665f]">{loan.member_phone}</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xl font-bold text-[#14452f]">
+                      {formatCurrency(loan.principal_amount, lang)}
+                    </div>
+                    <div className="text-xs text-[#5b665f]">
+                      {lang === "bn" ? "মাসিক কিস্তি:" : "EMI:"} {formatCurrency(loan.monthly_emi, lang)} × ১০
+                    </div>
+                  </div>
+                </div>
+
+                {loan.notes && (
+                  <div className="rounded-lg bg-[#f7f8f6] px-4 py-2.5 text-sm text-[#37423c]">
+                    {loan.notes}
+                  </div>
+                )}
+
+                {notEnoughFunds && (
+                  <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+                    <AlertTriangle className="h-5 w-5 shrink-0" />
+                    <span>
+                      {lang === "bn"
+                        ? `সঞ্চয়ে পর্যাপ্ত টাকা নেই (উপলব্ধ: ${formatCurrency(availableBalance, lang)})। তহবিলে টাকা জমা হলে পরে অনুমোদন করতে পারবেন।`
+                        : `Not enough money in savings (Available: ${formatCurrency(availableBalance, lang)}). This request remains open to approve later.`}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    disabled={notEnoughFunds || busyId === `dec-${loan.id}`}
+                    onClick={() => handleLoanDecision(loan.id, "approve")}
+                    className="btn-primary min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {busyId === `dec-${loan.id}` ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+                    {lang === "bn" ? "অনুমোদন ও পরিশোধিত" : "Approved & Paid"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === `dec-${loan.id}`}
+                    onClick={() => handleLoanDecision(loan.id, "reject")}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-5 py-2 text-sm font-bold text-red-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                    {lang === "bn" ? "বাতিল করুন (Decline)" : "Declined"}
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* SECTION 2: ACTIVE / COMPLETED / DECLINED LOANS */}
+      <div className="space-y-4">
+        <h3 className="text-lg font-bold text-[#14271e]">
+          {lang === "bn" ? "চলমান ও পূর্ববর্তী ঋণসমূহ" : "Active & Past Loans"}
+        </h3>
+
+        {otherLoans.length === 0 ? (
+          <div className="card-surface p-8 text-center text-sm text-[#5b665f]">
             {dict.common.noData}
           </div>
         ) : (
-          loans.map((loan) => {
+          otherLoans.map((loan) => {
             const remaining = Math.max(0, loan.total_payable - loan.total_paid);
             return (
               <div key={loan.id} className="card-surface p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="font-mono text-xs font-semibold text-[#1b365d]">{loan.loan_code}</div>
-                    <h3 className="text-lg font-bold text-[#14271e]">
+                    <h4 className="text-lg font-bold text-[#14271e]">
                       {pickText(lang, loan.member_name_bn, loan.member_name_en)} ({loan.membership_id})
-                    </h3>
+                    </h4>
                     <div className="text-xs text-[#5b665f]">
                       {lang === "bn" ? "ঋণ গ্রহণ:" : "Issued:"} {formatDate(loan.issued_date, lang)} •{" "}
                       {lang === "bn" ? "১২ মাসের শেষ তারিখ:" : "12m Deadline:"} {formatDate(loan.due_date_12m, lang)}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge
-                      status={
-                        loan.status === "requested"
-                          ? "pending"
-                          : loan.status === "overdue"
-                          ? "rejected"
-                          : loan.status
-                      }
-                    />
-                    {loan.status === "requested" && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busyId === `dec-${loan.id}`}
-                          onClick={() => handleLoanDecision(loan.id, "approve")}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#14452f] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
-                        >
-                          {busyId === `dec-${loan.id}` ? <Spinner className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
-                          {lang === "bn" ? "অনুমোদন ও বিতরণ" : "Approve & Issue"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === `dec-${loan.id}`}
-                          onClick={() => handleLoanDecision(loan.id, "reject")}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 disabled:opacity-50 cursor-pointer"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                          {lang === "bn" ? "বাতিল" : "Reject"}
-                        </button>
-                      </>
-                    )}
-                    {!loan.penalty_applied && loan.status !== "completed" && loan.status !== "requested" && loan.status !== "rejected" && (
+                    <StatusBadge status={loan.status === "overdue" ? "rejected" : loan.status} />
+                    {!loan.penalty_applied && loan.status !== "completed" && loan.status !== "rejected" && (
                       <button
                         type="button"
                         disabled={busyId === `pen-${loan.id}`}
@@ -352,66 +460,69 @@ export default function AdminLoansPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm">
-                  <div className="rounded-lg bg-[#f7f8f6] p-3">
-                    <div className="text-xs text-[#5b665f]">{lang === "bn" ? "মূল ঋণ" : "Principal"}</div>
-                    <div className="font-bold text-base">{formatCurrency(loan.principal_amount, lang)}</div>
-                  </div>
-                  <div className="rounded-lg bg-[#f7f8f6] p-3">
-                    <div className="text-xs text-[#5b665f]">{lang === "bn" ? "মাসিক কিস্তি" : "Monthly EMI"}</div>
-                    <div className="font-bold text-base text-[#14452f]">{formatCurrency(loan.monthly_emi, lang)}</div>
-                  </div>
-                  <div className="rounded-lg bg-emerald-50 p-3">
-                    <div className="text-xs text-emerald-800">{lang === "bn" ? "পরিশোধিত" : "Paid"}</div>
-                    <div className="font-bold text-base text-emerald-900">{formatCurrency(loan.total_paid, lang)}</div>
-                  </div>
-                  <div className="rounded-lg bg-amber-50 p-3">
-                    <div className="text-xs text-amber-800">{lang === "bn" ? "বাকি" : "Remaining"}</div>
-                    <div className="font-bold text-base text-amber-900">{formatCurrency(remaining, lang)}</div>
-                  </div>
-                </div>
-
-                {/* 10 Monthly Installments + Optional 10% Penalty */}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                  {loan.installments.map((inst) => (
-                    <div
-                      key={inst.id}
-                      className={`rounded-lg border p-3 text-xs ${
-                        inst.status === "paid"
-                          ? "border-emerald-200 bg-emerald-50/50"
-                          : inst.is_penalty
-                          ? "border-red-300 bg-red-50/50"
-                          : "border-[#dfe4de] bg-white"
-                      }`}
-                    >
-                      <div className="font-bold text-[#14271e]">
-                        {inst.is_penalty
-                          ? lang === "bn"
-                            ? "১০% মুনাফা"
-                            : "10% Penalty"
-                          : `${lang === "bn" ? "কিস্তি" : "EMI"} #${inst.installment_no}`}
+                {loan.status !== "rejected" && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm">
+                      <div className="rounded-lg bg-[#f7f8f6] p-3">
+                        <div className="text-xs text-[#5b665f]">{lang === "bn" ? "মূল ঋণ" : "Principal"}</div>
+                        <div className="font-bold text-base">{formatCurrency(loan.principal_amount, lang)}</div>
                       </div>
-                      <div className="text-[11px] text-[#5b665f]">{inst.due_month}</div>
-                      <div className="mt-1 font-bold text-sm">{formatCurrency(inst.amount, lang)}</div>
-                      {inst.status === "paid" ? (
-                        <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-                          <Check className="h-3.5 w-3.5" />
-                          {dict.member.paid}
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={busyId === `pay-${inst.id}`}
-                          onClick={() => handlePayInstallment(loan.id, inst.id)}
-                          className="mt-2 w-full inline-flex items-center justify-center gap-1 rounded-md bg-[#14452f] py-1.5 text-[11px] font-bold text-white disabled:opacity-50 cursor-pointer"
-                        >
-                          {busyId === `pay-${inst.id}` && <Spinner className="h-3 w-3" />}
-                          {lang === "bn" ? "পরিশোধ" : "Mark Paid"}
-                        </button>
-                      )}
+                      <div className="rounded-lg bg-[#f7f8f6] p-3">
+                        <div className="text-xs text-[#5b665f]">{lang === "bn" ? "মাসিক কিস্তি" : "Monthly EMI"}</div>
+                        <div className="font-bold text-base text-[#14452f]">{formatCurrency(loan.monthly_emi, lang)}</div>
+                      </div>
+                      <div className="rounded-lg bg-emerald-50 p-3">
+                        <div className="text-xs text-emerald-800">{lang === "bn" ? "পরিশোধিত" : "Paid"}</div>
+                        <div className="font-bold text-base text-emerald-900">{formatCurrency(loan.total_paid, lang)}</div>
+                      </div>
+                      <div className="rounded-lg bg-amber-50 p-3">
+                        <div className="text-xs text-amber-800">{lang === "bn" ? "বাকি" : "Remaining"}</div>
+                        <div className="font-bold text-base text-amber-900">{formatCurrency(remaining, lang)}</div>
+                      </div>
                     </div>
-                  ))}
-                </div>
+
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                      {loan.installments.map((inst) => (
+                        <div
+                          key={inst.id}
+                          className={`rounded-lg border p-3 text-xs ${
+                            inst.status === "paid"
+                              ? "border-emerald-200 bg-emerald-50/50"
+                              : inst.is_penalty
+                              ? "border-red-300 bg-red-50/50"
+                              : "border-[#dfe4de] bg-white"
+                          }`}
+                        >
+                          <div className="font-bold text-[#14271e]">
+                            {inst.is_penalty
+                              ? lang === "bn"
+                                ? "১০% মুনাফা"
+                                : "10% Penalty"
+                              : `${lang === "bn" ? "কিস্তি" : "EMI"} #${inst.installment_no}`}
+                          </div>
+                          <div className="text-[11px] text-[#5b665f]">{inst.due_month}</div>
+                          <div className="mt-1 font-bold text-sm">{formatCurrency(inst.amount, lang)}</div>
+                          {inst.status === "paid" ? (
+                            <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                              <Check className="h-3.5 w-3.5" />
+                              {dict.member.paid}
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyId === `pay-${inst.id}`}
+                              onClick={() => handlePayInstallment(loan.id, inst.id)}
+                              className="mt-2 w-full inline-flex items-center justify-center gap-1 rounded-md bg-[#14452f] py-1.5 text-[11px] font-bold text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              {busyId === `pay-${inst.id}` && <Spinner className="h-3 w-3" />}
+                              {lang === "bn" ? "পরিশোধ" : "Mark Paid"}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             );
           })
