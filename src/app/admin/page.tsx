@@ -27,7 +27,7 @@ export default async function AdminOverviewPage() {
     sb.from("members").select("*", { count: "exact", head: true }).is("deleted_at", null),
     sb.from("members").select("*", { count: "exact", head: true }).is("deleted_at", null).eq("status", "active"),
     sb.from("membership_applications").select("*", { count: "exact", head: true }).in("status", ["submitted", "under_review"]),
-    sb.from("welfare_applications").select("*", { count: "exact", head: true }).in("status", ["submitted", "under_review", "info_required"]),
+    sb.from("loans").select("*", { count: "exact", head: true }).eq("status", "requested"),
     sb.from("loans").select("*", { count: "exact", head: true }).in("status", ["active", "overdue"]),
     sb.from("welfare_applications").select("status"),
     sb
@@ -70,7 +70,7 @@ export default async function AdminOverviewPage() {
     { label: dict.admin.kpiTotalMembers, value: formatNumber(totalMembersRes.count ?? 0, lang), tone: "text-[#14271e]", href: "/admin/members" },
     { label: dict.admin.kpiActiveMembers, value: formatNumber(activeMembersRes.count ?? 0, lang), tone: "text-[#14452f]", href: "/admin/members" },
     { label: dict.admin.kpiPendingApps, value: formatNumber(pendingJoinRes.count ?? 0, lang), tone: "text-amber-700", href: "/admin/members" },
-    { label: dict.admin.kpiPendingWelfare, value: formatNumber(pendingWelfareRes.count ?? 0, lang), tone: "text-[#1b365d]", href: "/admin/welfare" },
+    { label: lang === "bn" ? "অপেক্ষমাণ ঋণের আবেদন" : "Loan Requests", value: formatNumber(pendingWelfareRes.count ?? 0, lang), tone: "text-[#1b365d]", href: "/admin/loans" },
     { label: dict.admin.kpiAvailableBalance, value: formatCurrency(finance.availableBalance, lang), tone: "text-[#14452f]", href: "/admin/finance" },
     { label: dict.admin.kpiTotalIncome, value: formatCurrency(finance.totalIncome, lang), tone: "text-emerald-700", href: "/admin/finance" },
     { label: dict.admin.kpiTotalExpense, value: formatCurrency(finance.totalExpense, lang), tone: "text-red-700", href: "/admin/finance" },

@@ -17,7 +17,6 @@ export default async function AdminLayout({
     { href: "/admin/members", label: dict.admin.members, icon: "users" },
     { href: "/admin/finance", label: dict.admin.finance, icon: "finance" },
     { href: "/admin/loans", label: lang === "bn" ? "ঋণ ও কিস্তি" : "Loans & EMI", icon: "idCard" },
-    { href: "/admin/welfare", label: dict.admin.welfare, icon: "welfare" },
     { href: "/admin/news", label: dict.admin.news, icon: "news" },
     { href: "/admin/reports", label: dict.admin.reports, icon: "reports" },
     { href: "/admin/settings", label: dict.admin.settings, icon: "settings" },

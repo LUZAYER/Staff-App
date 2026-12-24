@@ -122,12 +122,12 @@ export default async function MemberOverviewPage() {
         <div className="card-surface p-5 space-y-3">
           <h3 className="text-sm font-bold text-[#14271e]">{dict.member.quickActions}</h3>
           <Link
-            href="/member/welfare"
+            href="/member/loans"
             className="flex items-center justify-between rounded-md border border-[#dfe4de] bg-[#f7f8f6] p-3 text-sm font-medium hover:bg-[#eaf2ed] transition-colors"
           >
             <span className="inline-flex items-center gap-2.5">
               <Handshake className="h-4 w-4 text-[#14452f]" />
-              {dict.member.newWelfareApp}
+              {lang === "bn" ? "ঋণের আবেদন ও কিস্তি" : "Loans & EMI Request"}
             </span>
             <ArrowRight className="h-4 w-4 text-[#5b665f]" />
           </Link>

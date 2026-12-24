@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Check, AlertTriangle } from "lucide-react";
+import { Plus, Check, AlertTriangle, X } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Spinner } from "@/components/Spinner";
@@ -158,6 +158,35 @@ export default function AdminLoansPage() {
     }
   };
 
+  const handleLoanDecision = async (loanId: number, decision: "approve" | "reject") => {
+    setBusyId(`dec-${loanId}`);
+    setMsg(null);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/loans/${loanId}/decision`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || dict.common.error);
+      setMsg(
+        decision === "approve"
+          ? lang === "bn"
+            ? "ঋণের আবেদন অনুমোদিত ও ১০ মাসের কিস্তি তৈরি হয়েছে!"
+            : "Loan request approved, issued, and 10 EMIs created!"
+          : lang === "bn"
+          ? "ঋণের আবেদন বাতিল করা হয়েছে।"
+          : "Loan request rejected."
+      );
+      await load();
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : dict.common.error);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -278,8 +307,38 @@ export default function AdminLoansPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={loan.status === "overdue" ? "rejected" : loan.status} />
-                    {!loan.penalty_applied && loan.status !== "completed" && (
+                    <StatusBadge
+                      status={
+                        loan.status === "requested"
+                          ? "pending"
+                          : loan.status === "overdue"
+                          ? "rejected"
+                          : loan.status
+                      }
+                    />
+                    {loan.status === "requested" && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === `dec-${loan.id}`}
+                          onClick={() => handleLoanDecision(loan.id, "approve")}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#14452f] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+                        >
+                          {busyId === `dec-${loan.id}` ? <Spinner className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+                          {lang === "bn" ? "অনুমোদন ও বিতরণ" : "Approve & Issue"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === `dec-${loan.id}`}
+                          onClick={() => handleLoanDecision(loan.id, "reject")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 disabled:opacity-50 cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          {lang === "bn" ? "বাতিল" : "Reject"}
+                        </button>
+                      </>
+                    )}
+                    {!loan.penalty_applied && loan.status !== "completed" && loan.status !== "requested" && loan.status !== "rejected" && (
                       <button
                         type="button"
                         disabled={busyId === `pen-${loan.id}`}

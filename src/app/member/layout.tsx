@@ -21,7 +21,6 @@ export default async function MemberLayout({
     { href: "/member/members", label: lang === "bn" ? "সদস্য তালিকা" : "Members", icon: "users" },
     { href: "/member/finance", label: dict.member.myTransactions, icon: "finance" },
     { href: "/member/loans", label: lang === "bn" ? "ঋণ ও কিস্তি" : "Loans & EMI", icon: "idCard" },
-    { href: "/member/welfare", label: dict.member.myWelfare, icon: "welfare" },
     { href: "/member/notifications", label: dict.member.myNotifications, icon: "notifications" },
     { href: "/member/profile", label: dict.member.myProfile, icon: "profile" },
   ];

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, Plus } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Spinner } from "@/components/Spinner";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 interface Installment {
@@ -26,6 +27,7 @@ interface LoanRow {
   issued_date: string;
   due_date_12m: string;
   status: string;
+  notes: string | null;
   installments: Installment[];
 }
 
@@ -33,32 +35,147 @@ export default function MemberLoansPage() {
   const { lang, dict } = useLanguage();
   const [loans, setLoans] = useState<LoanRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/loans");
+      const data = await res.json();
+      setLoans(data.items || []);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    fetch("/api/loans")
-      .then((r) => r.json())
-      .then((d) => setLoans(d.items || []))
-      .finally(() => setLoading(false));
-  }, []);
+    load();
+  }, [load]);
+
+  const emiPreview = Number(amount) > 0 ? Math.round((Number(amount) / 10) * 100) / 100 : 0;
+
+  const handleRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setMsg(null);
+    setErr(null);
+    try {
+      const res = await fetch("/api/loans/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: Number(amount), notes }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || dict.common.error);
+      setMsg(
+        lang === "bn"
+          ? `আপনার ঋণের আবেদন (${data.loanCode}) অ্যাডমিনের কাছে পাঠানো হয়েছে!`
+          : `Loan request (${data.loanCode}) submitted for admin approval!`
+      );
+      setShowForm(false);
+      setAmount("");
+      setNotes("");
+      await load();
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : dict.common.error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-2xl font-bold text-[#14271e]">
-          {lang === "bn" ? "আমার ঋণ ও কিস্তি" : "My Loans & EMI"}
-        </h2>
-        <p className="text-sm text-[#5b665f]">
-          {lang === "bn"
-            ? "১০ মাসের মাসিক কিস্তির বিবরণ। ১২ মাসের মধ্যে পরিশোধ না করলে ১০% বৃদ্ধি প্রযোজ্য।"
-            : "10-month EMI schedule. 10% increase applies if unpaid after 12 months."}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold text-[#14271e]">
+            {lang === "bn" ? "ঋণ ও কিস্তি (EMI)" : "Loans & EMI"}
+          </h2>
+          <p className="text-sm text-[#5b665f]">
+            {lang === "bn"
+              ? "নতুন ঋণের আবেদন করুন। ১০ মাসের মাসিক কিস্তি; ১২ মাসের পর ১০% বৃদ্ধি প্রযোজ্য।"
+              : "Request a loan. Repay over 10 monthly EMIs; 10% increase applies after 12 months."}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowForm((v) => !v)}
+          className="btn-primary min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm cursor-pointer"
+        >
+          <Plus className="h-5 w-5" />
+          {lang === "bn" ? "ঋণের আবেদন করুন" : "Request a Loan"}
+        </button>
       </div>
+
+      {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm font-medium text-emerald-800">{msg}</div>}
+      {err && <div className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm font-medium text-red-800">{err}</div>}
+
+      {showForm && (
+        <form onSubmit={handleRequest} className="card-surface p-5 space-y-4">
+          <h3 className="text-base font-bold text-[#14271e]">
+            {lang === "bn" ? "নতুন ঋণের আবেদন" : "Submit Loan Request"}
+          </h3>
+          <div>
+            <label className="block text-sm font-bold mb-1.5">
+              {lang === "bn" ? "প্রয়োজনীয় টাকার পরিমাণ (৳) *" : "Requested Loan Amount (BDT) *"}
+            </label>
+            <input
+              type="number"
+              required
+              min="100"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="10000"
+              className="w-full min-h-[48px] rounded-xl border border-[#dfe4de] px-4 text-base"
+            />
+            {emiPreview > 0 && (
+              <div className="mt-1.5 text-sm font-semibold text-[#14452f]">
+                {lang === "bn"
+                  ? `আনুমানিক ১০ মাসের মাসিক কিস্তি: ${formatCurrency(emiPreview, lang)} / মাস`
+                  : `Estimated 10-month EMI: ${formatCurrency(emiPreview, lang)} / month`}
+              </div>
+            )}
+          </div>
+          <div>
+            <label className="block text-sm font-bold mb-1.5">
+              {lang === "bn" ? "কারণ / মন্তব্য (ঐচ্ছিক)" : "Reason / Remarks (Optional)"}
+            </label>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full rounded-xl border border-[#dfe4de] px-4 py-2.5 text-base"
+            />
+          </div>
+          <div className="flex gap-3">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-primary min-h-[46px] inline-flex items-center gap-2 px-6 py-2 text-sm disabled:opacity-60 cursor-pointer"
+            >
+              {submitting && <Spinner />}
+              {submitting ? dict.common.loading : dict.common.submit}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="btn-outline min-h-[46px] px-5 py-2 text-sm cursor-pointer"
+            >
+              {dict.common.cancel}
+            </button>
+          </div>
+        </form>
+      )}
 
       {loading ? (
         <div className="card-surface p-10 text-center text-sm text-[#5b665f]">{dict.common.loading}</div>
       ) : loans.length === 0 ? (
         <div className="card-surface p-10 text-center text-sm text-[#5b665f]">
-          {lang === "bn" ? "আপনার কোনো চলমান ঋণ নেই।" : "You have no active loans."}
+          {lang === "bn" ? "আপনার কোনো ঋণ বা আবেদন নেই।" : "You have no loans or requests."}
         </div>
       ) : (
         loans.map((loan) => {
@@ -68,11 +185,25 @@ export default function MemberLoansPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <div className="font-mono text-xs text-[#1b365d]">{loan.loan_code}</div>
-                  <div className="text-sm text-[#5b665f]">
-                    {lang === "bn" ? "শেষ তারিখ (১২ মাস):" : "12m Deadline:"} {formatDate(loan.due_date_12m, lang)}
-                  </div>
+                  {loan.status === "requested" ? (
+                    <div className="text-sm font-semibold text-amber-700">
+                      {lang === "bn" ? "অ্যাডমিন অনুমোদনের অপেক্ষায়" : "Waiting for Admin Approval"}
+                    </div>
+                  ) : (
+                    <div className="text-sm text-[#5b665f]">
+                      {lang === "bn" ? "শেষ তারিখ (১২ মাস):" : "12m Deadline:"} {formatDate(loan.due_date_12m, lang)}
+                    </div>
+                  )}
                 </div>
-                <StatusBadge status={loan.status === "overdue" ? "rejected" : loan.status} />
+                <StatusBadge
+                  status={
+                    loan.status === "requested"
+                      ? "pending"
+                      : loan.status === "overdue"
+                      ? "rejected"
+                      : loan.status
+                  }
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-sm">
@@ -86,29 +217,31 @@ export default function MemberLoansPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                {loan.installments.map((inst) => (
-                  <div
-                    key={inst.id}
-                    className={`rounded-lg border p-3 text-xs ${
-                      inst.status === "paid" ? "border-emerald-200 bg-emerald-50/50" : "border-[#dfe4de]"
-                    }`}
-                  >
-                    <div className="font-bold">
-                      {inst.is_penalty
-                        ? lang === "bn" ? "১০% বৃদ্ধি" : "10% Penalty"
-                        : `${lang === "bn" ? "কিস্তি" : "EMI"} #${inst.installment_no}`}
-                    </div>
-                    <div className="text-[11px] text-[#5b665f]">{inst.due_month}</div>
-                    <div className="mt-1 font-bold text-sm">{formatCurrency(inst.amount, lang)}</div>
-                    {inst.status === "paid" && (
-                      <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-                        <Check className="h-3 w-3" /> {dict.member.paid}
+              {loan.installments.length > 0 && (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {loan.installments.map((inst) => (
+                    <div
+                      key={inst.id}
+                      className={`rounded-lg border p-3 text-xs ${
+                        inst.status === "paid" ? "border-emerald-200 bg-emerald-50/50" : "border-[#dfe4de]"
+                      }`}
+                    >
+                      <div className="font-bold">
+                        {inst.is_penalty
+                          ? lang === "bn" ? "১০% বৃদ্ধি" : "10% Penalty"
+                          : `${lang === "bn" ? "কিস্তি" : "EMI"} #${inst.installment_no}`}
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+                      <div className="text-[11px] text-[#5b665f]">{inst.due_month}</div>
+                      <div className="mt-1 font-bold text-sm">{formatCurrency(inst.amount, lang)}</div>
+                      {inst.status === "paid" && (
+                        <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                          <Check className="h-3 w-3" /> {dict.member.paid}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })
