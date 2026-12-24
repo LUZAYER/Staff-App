@@ -264,7 +264,7 @@ export function PortalShell({
         </footer>
 
         {/* Native Mobile App Bottom Navigation Bar */}
-        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[#dfe4de] bg-white/95 backdrop-blur lg:hidden no-print">
+        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 overflow-hidden border-t border-[#dfe4de] bg-white/95 backdrop-blur lg:hidden no-print">
           {navItems.slice(0, 5).map((item) => {
             const Icon = ICONS[item.icon] || LayoutDashboard;
             const active =
@@ -276,12 +276,12 @@ export function PortalShell({
                 key={`bottom-${item.href}`}
                 href={item.href}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 text-[11px] font-semibold transition-colors",
+                  "min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[10px] leading-tight font-semibold transition-colors",
                   active ? "text-[#14452f]" : "text-[#5b665f]"
                 )}
               >
-                <Icon className={cn("h-5 w-5", active && "stroke-[2.5]")} />
-                <span className="truncate max-w-full">{item.label}</span>
+                <Icon className={cn("h-5 w-5 shrink-0", active && "stroke-[2.5]")} />
+                <span className="w-full text-center truncate">{item.label}</span>
               </Link>
             );
           })}

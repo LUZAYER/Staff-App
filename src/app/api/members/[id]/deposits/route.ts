@@ -19,7 +19,7 @@ export async function GET(
   const [{ data: member }, { data: deposits }] = await Promise.all([
     sb
       .from("members")
-      .select("id, membership_id, full_name_bn, full_name_en, designation_bn, designation_en, phone, joining_date, photo_url, status")
+      .select("id, membership_id, full_name_bn, full_name_en, designation_bn, designation_en, workplace, phone, joining_date, membership_category, photo_url, status, departments(name_bn, name_en)")
       .eq("id", memberId)
       .is("deleted_at", null)
       .maybeSingle(),
@@ -34,15 +34,22 @@ export async function GET(
     return NextResponse.json({ error: "Member not found." }, { status: 404 });
   }
 
+  const dept = Array.isArray(member.departments) ? member.departments[0] : member.departments;
+  const memberOut = {
+    ...member,
+    department_name_bn: dept?.name_bn ?? null,
+    department_name_en: dept?.name_en ?? null,
+  };
+
   const rows = (deposits || []).map((d) => ({
     ...d,
     amount: Number(d.amount),
   }));
   const paid = rows.filter((d) => d.status === "paid");
-  const missing = rows.filter((d) => d.status === "pending");
+  const missing = rows.filter((d) => d.status === "pending" || d.status === "submitted");
 
   return NextResponse.json({
-    member,
+    member: memberOut,
     paid,
     missing,
     totalPaid: paid.reduce((s, d) => s + d.amount, 0),

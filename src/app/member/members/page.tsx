@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Phone, Search, Calendar, Building2 } from "lucide-react";
+import { Phone, Search } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { MemberDepositModal } from "@/components/MemberDepositModal";
-import { formatDate, pickText } from "@/lib/utils";
+import { pickText } from "@/lib/utils";
 
 interface DirectoryMember {
   id: number;
@@ -87,56 +87,33 @@ export default function MemberDirectoryPage() {
           {dict.common.noData}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {members.map((m) => (
             <button
               key={m.id}
               type="button"
               onClick={() => setSelectedId(m.id)}
-              className="card-surface p-5 flex items-start gap-4 text-left hover:border-[#14452f] transition-colors cursor-pointer"
+              className="card-surface w-full min-w-0 p-4 flex items-center gap-3.5 text-left hover:border-[#14452f] transition-colors cursor-pointer"
             >
               {m.photo_url ? (
                 <img
                   src={m.photo_url}
                   alt={pickText(lang, m.full_name_bn, m.full_name_en)}
-                  className="h-14 w-14 rounded-full border border-[#dfe4de] object-cover shrink-0"
+                  className="h-12 w-12 rounded-full border border-[#dfe4de] object-cover shrink-0"
                 />
               ) : (
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#14452f] text-base font-bold text-white">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#14452f] text-base font-bold text-white">
                   {(m.full_name_en || m.full_name_bn || "S").slice(0, 1).toUpperCase()}
                 </div>
               )}
 
               <div className="min-w-0 flex-1">
-                <div className="font-bold text-sm text-[#14271e] truncate">
+                <div className="font-bold text-sm sm:text-base text-[#14271e] truncate">
                   {pickText(lang, m.full_name_bn, m.full_name_en)}
                 </div>
-                <div className="font-mono text-[11px] font-semibold text-[#1b365d]">
-                  {m.membership_id}
-                </div>
-                {(m.designation_bn || m.designation_en) && (
-                  <div className="mt-1 text-xs font-medium text-[#14452f] truncate">
-                    {pickText(lang, m.designation_bn, m.designation_en)}
-                  </div>
-                )}
-
-                <div className="mt-2.5 space-y-1 text-xs text-[#5b665f]">
-                  {(m.department_name_bn || m.department_name_en) && (
-                    <div className="flex items-center gap-1.5 truncate">
-                      <Building2 className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">
-                        {pickText(lang, m.department_name_bn, m.department_name_en)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1.5">
-                    <Phone className="h-3.5 w-3.5 shrink-0 text-[#14452f]" />
-                    <span>{m.phone}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 shrink-0" />
-                    <span>{formatDate(m.joining_date, lang)}</span>
-                  </div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-xs sm:text-sm text-[#5b665f] truncate">
+                  <Phone className="h-3.5 w-3.5 shrink-0 text-[#14452f]" />
+                  <span className="truncate">{m.phone}</span>
                 </div>
               </div>
             </button>

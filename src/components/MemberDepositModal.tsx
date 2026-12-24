@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, CheckCircle2, AlertCircle, Phone } from "lucide-react";
+import { X, CheckCircle2, AlertCircle, Phone, Building2, Calendar, Briefcase } from "lucide-react";
 import { Spinner } from "./Spinner";
 import { formatCurrency, formatDate, pickText } from "@/lib/utils";
 
@@ -22,6 +22,11 @@ interface DepositHistoryResponse {
     full_name_en: string;
     designation_bn: string | null;
     designation_en: string | null;
+    department_name_bn?: string | null;
+    department_name_en?: string | null;
+    workplace?: string | null;
+    joining_date?: string | null;
+    membership_category?: string | null;
     phone: string;
     photo_url: string | null;
   };
@@ -110,11 +115,58 @@ export function MemberDepositModal({
                     {data.member.membership_id}
                   </div>
                   <div className="flex items-center gap-1.5 text-sm text-[#5b665f] mt-0.5">
-                    <Phone className="h-3.5 w-3.5" />
+                    <Phone className="h-3.5 w-3.5 text-[#14452f]" />
                     <span>{data.member.phone}</span>
                   </div>
                 </div>
               </div>
+
+              {/* Additional Member Details */}
+              {(data.member.designation_bn ||
+                data.member.designation_en ||
+                data.member.department_name_bn ||
+                data.member.department_name_en ||
+                data.member.workplace ||
+                data.member.joining_date) && (
+                <div className="grid gap-2 rounded-xl border border-[#dfe4de] bg-[#f7f8f6] p-3.5 text-xs text-[#37423c]">
+                  {(data.member.designation_bn || data.member.designation_en) && (
+                    <div className="flex items-center gap-2">
+                      <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#14452f]" />
+                      <span>
+                        <strong>{lang === "bn" ? "পদবি:" : "Designation:"}</strong>{" "}
+                        {pickText(lang, data.member.designation_bn || "", data.member.designation_en || "")}
+                      </span>
+                    </div>
+                  )}
+                  {(data.member.department_name_bn || data.member.department_name_en) && (
+                    <div className="flex items-center gap-2">
+                      <Building2 className="h-3.5 w-3.5 shrink-0 text-[#14452f]" />
+                      <span>
+                        <strong>{lang === "bn" ? "বিভাগ:" : "Department:"}</strong>{" "}
+                        {pickText(lang, data.member.department_name_bn || "", data.member.department_name_en || "")}
+                      </span>
+                    </div>
+                  )}
+                  {data.member.workplace && (
+                    <div className="flex items-center gap-2">
+                      <Building2 className="h-3.5 w-3.5 shrink-0 text-[#1b365d]" />
+                      <span>
+                        <strong>{lang === "bn" ? "কর্মস্থল:" : "Workplace:"}</strong>{" "}
+                        {data.member.workplace}
+                      </span>
+                    </div>
+                  )}
+                  {data.member.joining_date && (
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-3.5 w-3.5 shrink-0 text-[#14452f]" />
+                      <span>
+                        <strong>{lang === "bn" ? "যোগদান:" : "Joined:"}</strong>{" "}
+                        {formatDate(data.member.joining_date, lang)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Totals */}
               <div className="grid grid-cols-2 gap-3">
