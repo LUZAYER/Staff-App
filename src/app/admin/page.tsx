@@ -28,7 +28,7 @@ export default async function AdminOverviewPage() {
     sb.from("members").select("*", { count: "exact", head: true }).is("deleted_at", null).eq("status", "active"),
     sb.from("membership_applications").select("*", { count: "exact", head: true }).in("status", ["submitted", "under_review"]),
     sb.from("welfare_applications").select("*", { count: "exact", head: true }).in("status", ["submitted", "under_review", "info_required"]),
-    sb.from("events").select("*", { count: "exact", head: true }).eq("status", "upcoming"),
+    sb.from("loans").select("*", { count: "exact", head: true }).in("status", ["active", "overdue"]),
     sb.from("welfare_applications").select("status"),
     sb
       .from("transactions")
@@ -74,7 +74,7 @@ export default async function AdminOverviewPage() {
     { label: dict.admin.kpiAvailableBalance, value: formatCurrency(finance.availableBalance, lang), tone: "text-[#14452f]", href: "/admin/finance" },
     { label: dict.admin.kpiTotalIncome, value: formatCurrency(finance.totalIncome, lang), tone: "text-emerald-700", href: "/admin/finance" },
     { label: dict.admin.kpiTotalExpense, value: formatCurrency(finance.totalExpense, lang), tone: "text-red-700", href: "/admin/finance" },
-    { label: dict.admin.kpiUpcomingEvents, value: formatNumber(upcomingEventsRes.count ?? 0, lang), tone: "text-[#1b365d]", href: "/admin/events" },
+    { label: lang === "bn" ? "চলমান ঋণ" : "Active Loans", value: formatNumber(upcomingEventsRes.count ?? 0, lang), tone: "text-[#1b365d]", href: "/admin/loans" },
   ];
 
   return (

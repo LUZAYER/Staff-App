@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Phone, Search, Calendar, Building2 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
+import { MemberDepositModal } from "@/components/MemberDepositModal";
 import { formatDate, pickText } from "@/lib/utils";
 
 interface DirectoryMember {
@@ -25,6 +26,7 @@ export default function MemberDirectoryPage() {
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,6 +47,13 @@ export default function MemberDirectoryPage() {
 
   return (
     <div className="space-y-5">
+      {selectedId !== null && (
+        <MemberDepositModal
+          memberId={selectedId}
+          lang={lang}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold text-[#14271e]">
@@ -80,7 +89,12 @@ export default function MemberDirectoryPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {members.map((m) => (
-            <div key={m.id} className="card-surface p-5 flex items-start gap-4">
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setSelectedId(m.id)}
+              className="card-surface p-5 flex items-start gap-4 text-left hover:border-[#14452f] transition-colors cursor-pointer"
+            >
               {m.photo_url ? (
                 <img
                   src={m.photo_url}
@@ -117,9 +131,7 @@ export default function MemberDirectoryPage() {
                   )}
                   <div className="flex items-center gap-1.5">
                     <Phone className="h-3.5 w-3.5 shrink-0 text-[#14452f]" />
-                    <a href={`tel:${m.phone}`} className="hover:underline">
-                      {m.phone}
-                    </a>
+                    <span>{m.phone}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Calendar className="h-3.5 w-3.5 shrink-0" />
@@ -127,7 +139,7 @@ export default function MemberDirectoryPage() {
                   </div>
                 </div>
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}

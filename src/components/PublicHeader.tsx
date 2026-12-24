@@ -25,7 +25,6 @@ export function PublicHeader({ user }: { user: AuthUser | null }) {
     { href: "/", label: dict.nav.home },
     { href: "/news", label: dict.nav.news },
     { href: "/notices", label: dict.nav.notices },
-    { href: "/events", label: dict.nav.events },
     { href: "/committee", label: dict.nav.committee },
     { href: "/about", label: dict.nav.about },
     { href: "/contact", label: dict.nav.contact },

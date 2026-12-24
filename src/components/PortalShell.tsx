@@ -249,8 +249,8 @@ export function PortalShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">{children}</main>
-        <footer className="border-t border-[#dfe4de] px-4 py-3 text-center text-xs text-[#5b665f] no-print">
+        <main className="flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8 min-w-0">{children}</main>
+        <footer className="border-t border-[#dfe4de] px-4 py-3 text-center text-xs text-[#5b665f] mb-16 lg:mb-0 no-print">
           <a
             href="https://www.linkedin.com/in/luzayer"
             target="_blank"
@@ -260,6 +260,30 @@ export function PortalShell({
             Developed by LUZAYER
           </a>
         </footer>
+
+        {/* Native Mobile App Bottom Navigation Bar */}
+        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[#dfe4de] bg-white/95 backdrop-blur lg:hidden no-print">
+          {navItems.slice(0, 5).map((item) => {
+            const Icon = ICONS[item.icon] || LayoutDashboard;
+            const active =
+              item.href === "/admin" || item.href === "/member"
+                ? pathname === item.href
+                : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={`bottom-${item.href}`}
+                href={item.href}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 text-[11px] font-semibold transition-colors",
+                  active ? "text-[#14452f]" : "text-[#5b665f]"
+                )}
+              >
+                <Icon className={cn("h-5 w-5", active && "stroke-[2.5]")} />
+                <span className="truncate max-w-full">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </div>
   );

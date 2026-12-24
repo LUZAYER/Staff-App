@@ -5,6 +5,7 @@ import { Check, Download, Plus, Search, X } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Spinner } from "@/components/Spinner";
+import { MemberDepositModal } from "@/components/MemberDepositModal";
 import { formatDate, pickText } from "@/lib/utils";
 
 interface MemberRow {
@@ -57,6 +58,7 @@ export default function AdminMembersPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [selectedDepositMemberId, setSelectedDepositMemberId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -212,6 +214,13 @@ export default function AdminMembersPage() {
 
   return (
     <div className="space-y-5">
+      {selectedDepositMemberId !== null && (
+        <MemberDepositModal
+          memberId={selectedDepositMemberId}
+          lang={lang}
+          onClose={() => setSelectedDepositMemberId(null)}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-md border border-[#dfe4de] bg-white p-0.5">
           <button
@@ -412,7 +421,11 @@ export default function AdminMembersPage() {
                         {m.membership_id}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDepositMemberId(m.id)}
+                          className="flex items-center gap-3 text-left hover:text-[#14452f] cursor-pointer"
+                        >
                           {m.photo_url ? (
                             <img
                               src={m.photo_url}
@@ -425,14 +438,14 @@ export default function AdminMembersPage() {
                             </div>
                           )}
                           <div>
-                            <div className="font-semibold text-[#1b241f]">
+                            <div className="font-semibold text-[#1b241f] underline-offset-2 hover:underline">
                               {pickText(lang, m.full_name_bn, m.full_name_en)}
                             </div>
                             <div className="text-xs text-[#5b665f]">
                               {pickText(lang, m.designation_bn, m.designation_en)}
                             </div>
                           </div>
-                        </div>
+                        </button>
                       </td>
                       <td className="px-4 py-3 text-xs text-[#4e5a53]">
                         {pickText(lang, m.department_name_bn, m.department_name_en, "—")}

@@ -32,9 +32,22 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-noto-bengali), var(--font-inter), system-ui, sans-serif;
-  line-height: 1.65;
+  font-size: 16.5px;
+  line-height: 1.7;
   -webkit-font-smoothing: antialiased;
   transition: background-color 180ms ease, color 180ms ease;
+}
+
+@media (max-width: 768px) {
+  html,
+  body {
+    font-size: 17.5px;
+    line-height: 1.7;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 html[lang="en"] body {

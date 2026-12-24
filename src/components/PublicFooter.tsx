@@ -34,7 +34,6 @@ export function PublicFooter({
             <ul className="mt-3 space-y-2 text-sm text-[#c7d6cc]">
               <li><Link href="/news" className="hover:text-white">{dict.nav.news}</Link></li>
               <li><Link href="/notices" className="hover:text-white">{dict.nav.notices}</Link></li>
-              <li><Link href="/events" className="hover:text-white">{dict.nav.events}</Link></li>
               <li><Link href="/committee" className="hover:text-white">{dict.nav.committee}</Link></li>
               <li><Link href="/register" className="hover:text-white">{dict.nav.join}</Link></li>
               <li><Link href="/login" className="hover:text-white">{dict.nav.login}</Link></li>
