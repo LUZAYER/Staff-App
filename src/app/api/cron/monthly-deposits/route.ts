@@ -95,7 +95,7 @@ export async function GET(req: NextRequest) {
   if (day >= 25) {
     const { data: unpaidRows } = await sb
       .from("member_contributions")
-      .select("member_id, amount, period_month, members(user_id)")
+      .select("member_id, amount, period_month, members!member_contributions_member_id_fkey(user_id)")
       .eq("status", "pending")
       .lte("period_month", currentPeriod);
 

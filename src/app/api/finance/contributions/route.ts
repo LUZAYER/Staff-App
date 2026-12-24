@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createNotification, logAudit, requireApiRole } from "@/lib/auth";
+import { getCurrentDhakaMonth } from "@/lib/finance";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const createReqSchema = z.object({
   periodMonth: z.string().regex(/^\d{4}-\d{2}$/, "Use YYYY-MM format (e.g. 2026-12)."),
@@ -21,12 +25,50 @@ async function getLastDepositAmount(sb: ReturnType<typeof getSupabaseAdmin>): Pr
   return val > 0 ? val : 1000;
 }
 
+async function ensureCurrentMonthDeposits(sb: ReturnType<typeof getSupabaseAdmin>) {
+  const currentPeriod = getCurrentDhakaMonth();
+  const { data: activeMembers } = await sb
+    .from("members")
+    .select("id")
+    .is("deleted_at", null)
+    .eq("status", "active");
+
+  if (!activeMembers || activeMembers.length === 0) return;
+
+  // Determine rate: existing current month rate, else latest month rate, else 1000
+  const { data: sameMonth } = await sb
+    .from("member_contributions")
+    .select("amount")
+    .eq("period_month", currentPeriod)
+    .limit(1)
+    .maybeSingle();
+
+  let amount = sameMonth?.amount ? Number(sameMonth.amount) : 0;
+  if (amount <= 0) {
+    amount = await getLastDepositAmount(sb);
+  }
+
+  const rows = activeMembers.map((m) => ({
+    member_id: m.id,
+    period_month: currentPeriod,
+    amount,
+    status: "pending",
+  }));
+
+  await sb
+    .from("member_contributions")
+    .upsert(rows, { onConflict: "member_id,period_month", ignoreDuplicates: true });
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireApiRole(["super_admin", "admin", "accountant", "committee_member"]);
   if (auth.error) return auth.error;
 
   const monthParam = new URL(req.url).searchParams.get("month") || "";
   const sb = getSupabaseAdmin();
+
+  // Guarantee current month's deposit always exists by default for all active members
+  await ensureCurrentMonthDeposits(sb);
 
   // Fetch all distinct available months so the UI dropdown always has them
   const { data: allMonthsData } = await sb
@@ -41,7 +83,7 @@ export async function GET(req: NextRequest) {
   let query = sb
     .from("member_contributions")
     .select(
-      "id, member_id, period_month, amount, status, paid_at, submitted_at, payment_method, paid_to_member_id, paid_to_name, payment_ref, notes, transaction_id, members!inner(id, membership_id, full_name_bn, full_name_en, phone, photo_url)"
+      "id, member_id, period_month, amount, status, paid_at, submitted_at, payment_method, paid_to_member_id, paid_to_name, payment_ref, notes, transaction_id, members!member_contributions_member_id_fkey!inner(id, membership_id, full_name_bn, full_name_en, phone, photo_url)"
     )
     .order("period_month", { ascending: false });
 
@@ -49,7 +91,11 @@ export async function GET(req: NextRequest) {
     query = query.eq("period_month", monthParam);
   }
 
-  const { data } = await query;
+  const { data, error: fetchError } = await query;
+  if (fetchError) {
+    console.error("Failed to fetch member contributions:", fetchError);
+    return NextResponse.json({ error: fetchError.message }, { status: 500 });
+  }
 
   const items = (data || []).map((c) => {
     const m = Array.isArray(c.members) ? c.members[0] : c.members;

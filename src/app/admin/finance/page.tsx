@@ -131,7 +131,7 @@ export default function AdminFinancePage() {
   const loadDeposits = useCallback(async (monthOverride?: string) => {
     const m = monthOverride !== undefined ? monthOverride : selectedMonth;
     const qs = m ? `?month=${encodeURIComponent(m)}` : "";
-    const res = await fetch(`/api/finance/contributions${qs}`);
+    const res = await fetch(`/api/finance/contributions${qs}`, { cache: "no-store" });
     const data = await res.json();
     setDeposits(data.items || []);
     setMonths(data.months || []);

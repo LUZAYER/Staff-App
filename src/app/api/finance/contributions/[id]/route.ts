@@ -29,7 +29,7 @@ export async function PATCH(
   const sb = getSupabaseAdmin();
   const { data: contrib } = await sb
     .from("member_contributions")
-    .select("*, members(id, user_id, membership_id, full_name_en, full_name_bn)")
+    .select("*, members!member_contributions_member_id_fkey(id, user_id, membership_id, full_name_en, full_name_bn)")
     .eq("id", id)
     .maybeSingle();
 
