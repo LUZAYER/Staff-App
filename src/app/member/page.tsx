@@ -97,84 +97,105 @@ export default async function MemberOverviewPage() {
         </Link>
       </div>
 
-      {/* Shomiti Overall Fund Summary (visible to everyone) */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
-        <div className="card-surface border-l-4 border-l-[#14452f] p-4 sm:p-5">
-          <div className="text-xs font-semibold text-[#5b665f]">
-            {dict.admin.kpiAvailableBalance}
+      {/* Shomiti Highlight Section */}
+      <section className="rounded-xl border border-[#cde0d4] bg-[#eaf2ed]/50 p-4 sm:p-5 space-y-3.5">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center rounded-md bg-[#14452f] px-2.5 py-1 text-xs font-bold tracking-wide text-white uppercase">
+            {lang === "bn" ? "সমিতি" : "Shomiti"}
+          </span>
+          <h3 className="text-sm font-bold text-[#14271e]">
+            {lang === "bn" ? "সমিতির তহবিলের সারসংক্ষেপ" : "Shomiti Fund Overview"}
+          </h3>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+          <div className="card-surface border-l-4 border-l-[#14452f] p-4 sm:p-5">
+            <div className="text-xs font-semibold text-[#5b665f]">
+              {dict.admin.kpiAvailableBalance}
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-bold text-[#14452f]">
+              {formatCurrency(shomitiFinance.availableBalance, lang)}
+            </div>
           </div>
-          <div className="mt-1.5 text-xl sm:text-2xl font-bold text-[#14452f]">
-            {formatCurrency(shomitiFinance.availableBalance, lang)}
+          <div className="card-surface border-l-4 border-l-emerald-600 p-4 sm:p-5">
+            <div className="text-xs font-semibold text-[#5b665f]">
+              {dict.admin.kpiTotalIncome}
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-bold text-emerald-700">
+              {formatCurrency(shomitiFinance.totalIncome, lang)}
+            </div>
+          </div>
+          <div className="card-surface border-l-4 border-l-red-600 p-4 sm:p-5">
+            <div className="text-xs font-semibold text-[#5b665f]">
+              {dict.admin.kpiTotalExpense}
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-bold text-red-700">
+              {formatCurrency(shomitiFinance.totalExpense, lang)}
+            </div>
           </div>
         </div>
-        <div className="card-surface border-l-4 border-l-emerald-600 p-4 sm:p-5">
-          <div className="text-xs font-semibold text-[#5b665f]">
-            {dict.admin.kpiTotalIncome}
-          </div>
-          <div className="mt-1.5 text-xl sm:text-2xl font-bold text-emerald-700">
-            {formatCurrency(shomitiFinance.totalIncome, lang)}
-          </div>
-        </div>
-        <div className="card-surface border-l-4 border-l-red-600 p-4 sm:p-5">
-          <div className="text-xs font-semibold text-[#5b665f]">
-            {dict.admin.kpiTotalExpense}
-          </div>
-          <div className="mt-1.5 text-xl sm:text-2xl font-bold text-red-700">
-            {formatCurrency(shomitiFinance.totalExpense, lang)}
-          </div>
-        </div>
-      </div>
+      </section>
 
-      <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
-        <Link
-          href="/member/finance"
-          className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#14452f] hover:shadow-md active:scale-[0.97]"
-        >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
-            <span>{dict.member.totalPaid}</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#14452f]" />
-          </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#14452f]">
-            {formatCurrency(finance.paidContributions, lang)}
-          </div>
-        </Link>
-        <Link
-          href="/member/finance"
-          className="card-surface group block p-4 sm:p-5 transition-all hover:border-amber-600 hover:shadow-md active:scale-[0.97]"
-        >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
-            <span>{dict.member.pendingDues}</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-amber-700" />
-          </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-amber-700">
-            {formatCurrency(finance.pendingDues, lang)}
-          </div>
-        </Link>
-        <Link
-          href="/member/loans"
-          className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#1b365d] hover:shadow-md active:scale-[0.97]"
-        >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
-            <span>{dict.member.welfareReceived}</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#1b365d]" />
-          </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#1b365d]">
-            {formatCurrency(finance.welfareReceived, lang)}
-          </div>
-        </Link>
-        <Link
-          href="/member/loans"
-          className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#14452f] hover:shadow-md active:scale-[0.97]"
-        >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
-            <span>{dict.member.openApps}</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#14452f]" />
-          </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#1b241f]">
-            {formatNumber(openAppsCount, lang)}
-          </div>
-        </Link>
-      </div>
+      {/* Personal Highlight Section */}
+      <section className="rounded-xl border border-[#cfd8e3] bg-[#edf1f7]/60 p-4 sm:p-5 space-y-3.5">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center rounded-md bg-[#1b365d] px-2.5 py-1 text-xs font-bold tracking-wide text-white uppercase">
+            {lang === "bn" ? "ব্যক্তিগত" : "Personal"}
+          </span>
+          <h3 className="text-sm font-bold text-[#14271e]">
+            {lang === "bn" ? "আমার হিসাব ও আবেদন" : "My Account & Applications"}
+          </h3>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <Link
+            href="/member/finance"
+            className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#14452f] hover:shadow-md active:scale-[0.97]"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
+              <span>{dict.member.totalPaid}</span>
+              <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#14452f]" />
+            </div>
+            <div className="mt-2 text-xl sm:text-2xl font-bold text-[#14452f]">
+              {formatCurrency(finance.paidContributions, lang)}
+            </div>
+          </Link>
+          <Link
+            href="/member/finance"
+            className="card-surface group block p-4 sm:p-5 transition-all hover:border-amber-600 hover:shadow-md active:scale-[0.97]"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
+              <span>{dict.member.pendingDues}</span>
+              <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-amber-700" />
+            </div>
+            <div className="mt-2 text-xl sm:text-2xl font-bold text-amber-700">
+              {formatCurrency(finance.pendingDues, lang)}
+            </div>
+          </Link>
+          <Link
+            href="/member/loans"
+            className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#1b365d] hover:shadow-md active:scale-[0.97]"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
+              <span>{dict.member.welfareReceived}</span>
+              <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#1b365d]" />
+            </div>
+            <div className="mt-2 text-xl sm:text-2xl font-bold text-[#1b365d]">
+              {formatCurrency(finance.welfareReceived, lang)}
+            </div>
+          </Link>
+          <Link
+            href="/member/loans"
+            className="card-surface group block p-4 sm:p-5 transition-all hover:border-[#14452f] hover:shadow-md active:scale-[0.97]"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5b665f]">
+              <span>{dict.member.openApps}</span>
+              <ArrowRight className="h-3.5 w-3.5 text-[#5b665f] transition-transform group-hover:translate-x-0.5 group-hover:text-[#14452f]" />
+            </div>
+            <div className="mt-2 text-xl sm:text-2xl font-bold text-[#1b241f]">
+              {formatNumber(openAppsCount, lang)}
+            </div>
+          </Link>
+        </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="card-surface p-5 space-y-3">
