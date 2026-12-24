@@ -7,6 +7,9 @@ import { formatCurrency, formatDate, formatNumber, pickText } from "@/lib/utils"
 import { AdminCharts } from "@/components/AdminCharts";
 import { StatusBadge } from "@/components/StatusBadge";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function AdminOverviewPage() {
   const lang = await getLangFromCookie();
   const dict = getDictionary(lang);

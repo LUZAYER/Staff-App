@@ -30,7 +30,7 @@ export default function NotificationsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/notifications");
+      const res = await fetch("/api/notifications", { cache: "no-store" });
       const data = await res.json();
       setItems(data.items || []);
     } finally {

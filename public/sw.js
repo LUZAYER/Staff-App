@@ -1,9 +1,6 @@
-const CACHE_NAME = "sks-shomiti-v1";
+const CACHE_NAME = "sks-shomiti-v2";
 const PRECACHE_URLS = [
   "/offline",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/icon-maskable-512.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -46,32 +43,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigation requests: network-first, fallback to /offline
+  // Never cache pages, APIs, or Next.js chunks — always fetch fresh from network
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).catch(() => caches.match("/offline"))
+      fetch(req, { cache: "no-store" }).catch(() => caches.match("/offline"))
     );
     return;
   }
 
-  // Static assets (icons, images, fonts, Next static chunks): cache-first
-  if (
-    url.pathname.startsWith("/icons/") ||
-    url.pathname.startsWith("/_next/static/")
-  ) {
-    event.respondWith(
-      caches.match(req).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        });
-      })
-    );
-  }
+  return;
 });
 
 // Push notification support

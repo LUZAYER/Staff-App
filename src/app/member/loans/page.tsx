@@ -5,7 +5,7 @@ import { Check, Plus } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Spinner } from "@/components/Spinner";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, pickText } from "@/lib/utils";
 
 interface Installment {
   id: number;
@@ -28,12 +28,18 @@ interface LoanRow {
   due_date_12m: string;
   status: string;
   notes: string | null;
+  is_mine?: boolean;
+  member_name_bn?: string;
+  member_name_en?: string;
+  membership_id?: string;
+  photo_url?: string | null;
   installments: Installment[];
 }
 
 export default function MemberLoansPage() {
   const { lang, dict } = useLanguage();
   const [loans, setLoans] = useState<LoanRow[]>([]);
+  const [scope, setScope] = useState<"all" | "mine">("all");
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [amount, setAmount] = useState("");
@@ -45,7 +51,7 @@ export default function MemberLoansPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/loans");
+      const res = await fetch("/api/loans", { cache: "no-store" });
       const data = await res.json();
       setLoans(data.items || []);
     } finally {
@@ -171,29 +177,86 @@ export default function MemberLoansPage() {
         </form>
       )}
 
+      {/* Scope Filter: All Loans vs My Loans */}
+      <div className="inline-flex rounded-lg border border-[#dfe4de] bg-white p-1">
+        <button
+          type="button"
+          onClick={() => setScope("all")}
+          className={`rounded-md px-4 py-1.5 text-xs font-semibold cursor-pointer ${
+            scope === "all" ? "bg-[#14452f] text-white" : "text-[#37423c]"
+          }`}
+        >
+          {lang === "bn" ? `সবার ঋণ ও আবেদন (${loans.length})` : `All Loans & Requests (${loans.length})`}
+        </button>
+        <button
+          type="button"
+          onClick={() => setScope("mine")}
+          className={`rounded-md px-4 py-1.5 text-xs font-semibold cursor-pointer ${
+            scope === "mine" ? "bg-[#14452f] text-white" : "text-[#37423c]"
+          }`}
+        >
+          {lang === "bn"
+            ? `আমার ঋণ (${loans.filter((l) => l.is_mine).length})`
+            : `My Loans (${loans.filter((l) => l.is_mine).length})`}
+        </button>
+      </div>
+
       {loading ? (
         <div className="card-surface p-10 text-center text-sm text-[#5b665f]">{dict.common.loading}</div>
-      ) : loans.length === 0 ? (
+      ) : (scope === "mine" ? loans.filter((l) => l.is_mine) : loans).length === 0 ? (
         <div className="card-surface p-10 text-center text-sm text-[#5b665f]">
-          {lang === "bn" ? "আপনার কোনো ঋণ বা আবেদন নেই।" : "You have no loans or requests."}
+          {scope === "mine"
+            ? lang === "bn"
+              ? "আপনার কোনো ঋণ বা আবেদন নেই।"
+              : "You have no loans or requests."
+            : lang === "bn"
+            ? "এখনো কোনো ঋণ বা আবেদন নেই।"
+            : "No loans or requests yet."}
         </div>
       ) : (
-        loans.map((loan) => {
+        (scope === "mine" ? loans.filter((l) => l.is_mine) : loans).map((loan) => {
           const remaining = Math.max(0, loan.total_payable - loan.total_paid);
+          const displayName = pickText(lang, loan.member_name_bn || "", loan.member_name_en || "");
           return (
             <div key={loan.id} className="card-surface p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="font-mono text-xs text-[#1b365d]">{loan.loan_code}</div>
-                  {loan.status === "requested" ? (
-                    <div className="text-sm font-semibold text-amber-700">
-                      {lang === "bn" ? "অ্যাডমিন অনুমোদনের অপেক্ষায়" : "Waiting for Admin Approval"}
-                    </div>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {loan.photo_url ? (
+                    <img
+                      src={loan.photo_url}
+                      alt=""
+                      className="h-10 w-10 rounded-full object-cover border border-[#dfe4de] shrink-0"
+                    />
                   ) : (
-                    <div className="text-sm text-[#5b665f]">
-                      {lang === "bn" ? "শেষ তারিখ (১২ মাস):" : "12m Deadline:"} {formatDate(loan.due_date_12m, lang)}
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#eaf2ed] text-sm font-bold text-[#14452f] shrink-0">
+                      {(loan.member_name_en || loan.member_name_bn || "S").slice(0, 1).toUpperCase()}
                     </div>
                   )}
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-[#14271e]">
+                        {displayName || loan.loan_code}
+                      </span>
+                      {loan.membership_id && (
+                        <span className="font-mono text-[11px] text-[#5b665f]">{loan.membership_id}</span>
+                      )}
+                      {loan.is_mine && (
+                        <span className="rounded-full bg-[#eaf2ed] px-2 py-0.5 text-[10px] font-bold text-[#14452f]">
+                          {lang === "bn" ? "আমার" : "Mine"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-mono text-[11px] text-[#1b365d]">{loan.loan_code}</div>
+                    {loan.status === "requested" ? (
+                      <div className="text-xs font-semibold text-amber-700">
+                        {lang === "bn" ? "অ্যাডমিন অনুমোদনের অপেক্ষায়" : "Waiting for Admin Approval"}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-[#5b665f]">
+                        {lang === "bn" ? "শেষ তারিখ (১২ মাস):" : "12m Deadline:"} {formatDate(loan.due_date_12m, lang)}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <StatusBadge
                   status={

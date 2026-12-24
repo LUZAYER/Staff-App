@@ -18,6 +18,9 @@ function addMonths(dateStr: string, months: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET() {
   const auth = await requireApiAuth();
   if (auth.error) return auth.error;
@@ -25,19 +28,14 @@ export async function GET() {
   const sb = getSupabaseAdmin();
   const isStaff = hasRole(auth.user, ["super_admin", "admin", "accountant", "committee_member"]);
 
-  let query = sb
+  // Everyone authenticated can view all Shomiti loans and EMI requests for transparency
+  const { data } = await sb
     .from("loans")
     .select(
       "*, members(id, membership_id, full_name_bn, full_name_en, phone, photo_url), loan_installments(*)"
     )
     .order("created_at", { ascending: false });
 
-  if (!isStaff) {
-    if (!auth.user.memberId) return NextResponse.json({ items: [] });
-    query = query.eq("member_id", auth.user.memberId);
-  }
-
-  const { data } = await query;
   const today = new Date().toISOString().slice(0, 10);
 
   const items = (data || []).map((loan) => {
@@ -59,6 +57,7 @@ export async function GET() {
       total_payable: Number(loan.total_payable),
       total_paid: Number(loan.total_paid || 0),
       is_past_12m: isPast12m,
+      is_mine: Boolean(auth.user.memberId && Number(loan.member_id) === Number(auth.user.memberId)),
       member_name_bn: m?.full_name_bn ?? "",
       member_name_en: m?.full_name_en ?? "",
       membership_id: m?.membership_id ?? "",
@@ -68,13 +67,17 @@ export async function GET() {
     };
   });
 
-  let availableBalance: number | null = null;
-  if (isStaff) {
-    const fin = await getFinancialSummary();
-    availableBalance = fin.availableBalance;
-  }
+  const fin = await getFinancialSummary();
+  const availableBalance = fin.availableBalance;
 
-  return NextResponse.json({ items, availableBalance });
+  return NextResponse.json(
+    { items, availableBalance, isStaff },
+    {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+      },
+    }
+  );
 }
 
 export async function POST(req: NextRequest) {

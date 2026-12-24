@@ -3,6 +3,9 @@ import { getDictionary } from "@/lib/i18n";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
 import { SessionGuard } from "@/components/SessionGuard";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function MemberLayout({
   children,
 }: {

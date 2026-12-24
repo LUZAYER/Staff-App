@@ -3,9 +3,12 @@ import { ArrowRight, CreditCard, FileText, Handshake, Wallet } from "lucide-reac
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getLangFromCookie, requirePageAuth } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
-import { getMemberFinancialSummary } from "@/lib/finance";
+import { getFinancialSummary, getMemberFinancialSummary } from "@/lib/finance";
 import { formatCurrency, formatDate, formatNumber, pickText } from "@/lib/utils";
 import { StatusBadge } from "@/components/StatusBadge";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export default async function MemberOverviewPage() {
   const user = await requirePageAuth();
@@ -13,9 +16,12 @@ export default async function MemberOverviewPage() {
   const dict = getDictionary(lang);
   const sb = getSupabaseAdmin();
 
-  const finance = user.memberId
-    ? await getMemberFinancialSummary(user.memberId)
-    : { paidContributions: 0, pendingDues: 0, pendingMonths: 0, welfareReceived: 0 };
+  const [finance, shomitiFinance] = await Promise.all([
+    user.memberId
+      ? getMemberFinancialSummary(user.memberId)
+      : Promise.resolve({ paidContributions: 0, pendingDues: 0, pendingMonths: 0, welfareReceived: 0 }),
+    getFinancialSummary(),
+  ]);
 
   const [openAppsRes, noticesRes, memberRes] = await Promise.all([
     user.memberId
@@ -89,6 +95,34 @@ export default async function MemberOverviewPage() {
           <CreditCard className="h-4 w-4 text-[#14452f]" />
           {dict.member.idCard}
         </Link>
+      </div>
+
+      {/* Shomiti Overall Fund Summary (visible to everyone) */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
+        <div className="card-surface border-l-4 border-l-[#14452f] p-4 sm:p-5">
+          <div className="text-xs font-semibold text-[#5b665f]">
+            {dict.admin.kpiAvailableBalance}
+          </div>
+          <div className="mt-1.5 text-xl sm:text-2xl font-bold text-[#14452f]">
+            {formatCurrency(shomitiFinance.availableBalance, lang)}
+          </div>
+        </div>
+        <div className="card-surface border-l-4 border-l-emerald-600 p-4 sm:p-5">
+          <div className="text-xs font-semibold text-[#5b665f]">
+            {dict.admin.kpiTotalIncome}
+          </div>
+          <div className="mt-1.5 text-xl sm:text-2xl font-bold text-emerald-700">
+            {formatCurrency(shomitiFinance.totalIncome, lang)}
+          </div>
+        </div>
+        <div className="card-surface border-l-4 border-l-red-600 p-4 sm:p-5">
+          <div className="text-xs font-semibold text-[#5b665f]">
+            {dict.admin.kpiTotalExpense}
+          </div>
+          <div className="mt-1.5 text-xl sm:text-2xl font-bold text-red-700">
+            {formatCurrency(shomitiFinance.totalExpense, lang)}
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
