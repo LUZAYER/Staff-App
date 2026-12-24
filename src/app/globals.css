@@ -160,3 +160,24 @@ html.dark table thead {
   background-color: var(--primary-soft);
   border-color: var(--border);
 }
+
+/* Global tactile click / press effect for all buttons */
+button,
+[role="button"],
+.btn-primary,
+.btn-outline {
+  transition: transform 90ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 90ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 120ms ease;
+}
+
+button:active:not(:disabled),
+[role="button"]:active:not([aria-disabled="true"]),
+.btn-primary:active:not(:disabled),
+.btn-outline:active:not(:disabled) {
+  transform: scale(0.95);
+  filter: brightness(0.93);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.16);
+}

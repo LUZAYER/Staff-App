@@ -66,9 +66,9 @@ export async function PATCH(
         categoryId: Number(incCat.id),
         paymentAccountId: Number(assetAcc.id),
         memberId: Number(contrib.member_id),
-        paymentMethod: parsed.data.paymentMethod || "cash",
+        paymentMethod: parsed.data.paymentMethod || contrib.payment_method || "cash",
         amount: Number(contrib.amount),
-        description: `Monthly deposit (${contrib.period_month}) - ${mem?.full_name_en || ""} (${mem?.membership_id || ""})`,
+        description: `Monthly deposit (${contrib.period_month}) - ${mem?.full_name_en || ""} (${mem?.membership_id || ""})${contrib.paid_to_name ? ` | Paid to: ${contrib.paid_to_name}` : ""}${contrib.payment_ref ? ` | Ref: ${contrib.payment_ref}` : ""}`,
         createdBy: auth.user.id,
       });
       transactionId = posted.id;

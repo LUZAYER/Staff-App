@@ -29,8 +29,12 @@ interface DepositRow {
   member_id: number;
   period_month: string;
   amount: number;
-  status: "pending" | "paid" | "waived";
+  status: "pending" | "submitted" | "paid" | "waived";
   paid_at: string | null;
+  submitted_at?: string | null;
+  payment_method?: string | null;
+  paid_to_name?: string | null;
+  payment_ref?: string | null;
   notes: string | null;
   membership_id: string;
   full_name_bn: string;
@@ -87,6 +91,7 @@ export default function AdminFinancePage() {
     totalDue: 0,
     paidCount: 0,
     pendingCount: 0,
+    submittedCount: 0,
   });
   const [showNewMonth, setShowNewMonth] = useState(false);
   const [newMonthForm, setNewMonthForm] = useState({
@@ -449,7 +454,15 @@ export default function AdminFinancePage() {
               <div className="mt-1 text-xl font-bold text-emerald-700">{formatCurrency(depSummary.totalCollected, lang)}</div>
             </div>
             <div className="card-surface p-4">
-              <div className="text-xs text-[#5b665f]">{lang === "bn" ? "মোট বকেয়া" : "Total Due"} ({depSummary.pendingCount})</div>
+              <div className="text-xs text-[#5b665f]">
+                {lang === "bn" ? "মোট বকেয়া" : "Total Due"} ({depSummary.pendingCount}
+                {depSummary.submittedCount > 0
+                  ? lang === "bn"
+                    ? ` + ${depSummary.submittedCount} জমা`
+                    : ` + ${depSummary.submittedCount} submitted`
+                  : ""}
+                )
+              </div>
               <div className="mt-1 text-xl font-bold text-amber-700">{formatCurrency(depSummary.totalDue, lang)}</div>
             </div>
             <div className="card-surface p-4">
@@ -517,8 +530,40 @@ export default function AdminFinancePage() {
                         {d.paid_at && (
                           <div className="text-[10px] text-[#5b665f] mt-0.5">{formatDate(d.paid_at, lang)}</div>
                         )}
+                        {d.payment_method && (
+                          <div className="text-[10px] font-medium text-[#1b365d] mt-0.5 uppercase">
+                            {d.payment_method}
+                            {d.paid_to_name ? ` → ${d.paid_to_name}` : ""}
+                          </div>
+                        )}
+                        {d.payment_ref && (
+                          <div className="font-mono text-[10px] text-[#5b665f]">
+                            {lang === "bn" ? "রেফ:" : "Ref:"} {d.payment_ref}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
+                        {d.status === "submitted" && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyDepositId === d.id}
+                              onClick={() => handleUpdateDeposit(d.id, "paid")}
+                              className="inline-flex items-center gap-1 rounded bg-[#14452f] px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              {busyDepositId === d.id ? <Spinner className="h-3 w-3" /> : <Check className="h-3 w-3" />}
+                              {lang === "bn" ? "নিশ্চিত করুন" : "Confirm Paid"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyDepositId === d.id}
+                              onClick={() => handleUpdateDeposit(d.id, "pending")}
+                              className="btn-outline px-2 py-1 text-[11px] disabled:opacity-50 cursor-pointer"
+                            >
+                              {lang === "bn" ? "বকেয়া রাখুন" : "Back to Due"}
+                            </button>
+                          </div>
+                        )}
                         {d.status === "pending" && (
                           <div className="flex items-center gap-1.5">
                             <button

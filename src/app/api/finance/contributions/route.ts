@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
   let query = sb
     .from("member_contributions")
     .select(
-      "id, member_id, period_month, amount, status, paid_at, notes, transaction_id, members!inner(id, membership_id, full_name_bn, full_name_en, phone, photo_url)"
+      "id, member_id, period_month, amount, status, paid_at, submitted_at, payment_method, paid_to_member_id, paid_to_name, payment_ref, notes, transaction_id, members!inner(id, membership_id, full_name_bn, full_name_en, phone, photo_url)"
     )
     .order("period_month", { ascending: false });
 
@@ -60,6 +60,11 @@ export async function GET(req: NextRequest) {
       amount: Number(c.amount),
       status: c.status,
       paid_at: c.paid_at,
+      submitted_at: c.submitted_at ?? null,
+      payment_method: c.payment_method ?? null,
+      paid_to_member_id: c.paid_to_member_id ?? null,
+      paid_to_name: c.paid_to_name ?? null,
+      payment_ref: c.payment_ref ?? null,
       notes: c.notes,
       transaction_id: c.transaction_id,
       membership_id: m?.membership_id ?? "",
@@ -75,12 +80,16 @@ export async function GET(req: NextRequest) {
   let totalDue = 0;
   let paidCount = 0;
   let pendingCount = 0;
+  let submittedCount = 0;
 
   for (const item of items) {
     totalExpected += item.amount;
     if (item.status === "paid") {
       totalCollected += item.amount;
       paidCount += 1;
+    } else if (item.status === "submitted") {
+      totalDue += item.amount;
+      submittedCount += 1;
     } else if (item.status === "pending") {
       totalDue += item.amount;
       pendingCount += 1;
@@ -99,6 +108,7 @@ export async function GET(req: NextRequest) {
       totalDue,
       paidCount,
       pendingCount,
+      submittedCount,
     },
   });
 }

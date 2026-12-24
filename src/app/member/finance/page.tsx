@@ -3,6 +3,10 @@ import { getLangFromCookie, requirePageAuth } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { formatCurrency, formatDate, pickText } from "@/lib/utils";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  MemberDepositSubmitSection,
+  type MemberContributionRow,
+} from "@/components/MemberDepositSubmitSection";
 
 export default async function MemberFinancePage() {
   const user = await requirePageAuth();
@@ -14,7 +18,7 @@ export default async function MemberFinancePage() {
     ? await Promise.all([
         sb
           .from("member_contributions")
-          .select("*")
+          .select("id, period_month, amount, status, paid_at, submitted_at, payment_method, paid_to_member_id, paid_to_name, payment_ref, notes")
           .eq("member_id", user.memberId)
           .order("period_month", { ascending: false }),
         sb
@@ -25,7 +29,19 @@ export default async function MemberFinancePage() {
       ])
     : [{ data: [] }, { data: [] }];
 
-  const contributions = contribRes.data || [];
+  const contributions: MemberContributionRow[] = (contribRes.data || []).map((c) => ({
+    id: Number(c.id),
+    period_month: String(c.period_month),
+    amount: Number(c.amount),
+    status: String(c.status),
+    paid_at: c.paid_at ?? null,
+    submitted_at: c.submitted_at ?? null,
+    payment_method: c.payment_method ?? null,
+    paid_to_member_id: c.paid_to_member_id ? Number(c.paid_to_member_id) : null,
+    paid_to_name: c.paid_to_name ?? null,
+    payment_ref: c.payment_ref ?? null,
+    notes: c.notes ?? null,
+  }));
   const transactions = (txRes.data || []) as Array<{
     id: number;
     ref_id: string;
@@ -38,46 +54,7 @@ export default async function MemberFinancePage() {
 
   return (
     <div className="space-y-6">
-      <div className="card-surface overflow-hidden">
-        <div className="border-b border-[#dfe4de] px-5 py-4">
-          <h2 className="text-base font-bold text-[#14271e]">{dict.member.myContributions}</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#f7f8f6] text-xs font-semibold text-[#5b665f]">
-              <tr>
-                <th className="px-5 py-3">{lang === "bn" ? "মাস" : "Month"}</th>
-                <th className="px-5 py-3">{dict.common.amount}</th>
-                <th className="px-5 py-3">{dict.common.status}</th>
-                <th className="px-5 py-3">{lang === "bn" ? "পরিশোধের তারিখ" : "Paid Date"}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#eef1ed]">
-              {contributions.map((c) => (
-                <tr key={c.id}>
-                  <td className="px-5 py-3 font-medium">{c.period_month}</td>
-                  <td className="px-5 py-3 font-semibold text-[#14271e]">
-                    {formatCurrency(Number(c.amount), lang)}
-                  </td>
-                  <td className="px-5 py-3">
-                    <StatusBadge status={c.status} />
-                  </td>
-                  <td className="px-5 py-3 text-xs text-[#5b665f]">
-                    {c.paid_at ? formatDate(c.paid_at, lang) : "—"}
-                  </td>
-                </tr>
-              ))}
-              {contributions.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="px-5 py-8 text-center text-xs text-[#5b665f]">
-                    {dict.common.noData}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <MemberDepositSubmitSection initialContributions={contributions} />
 
       <div className="card-surface overflow-hidden">
         <div className="border-b border-[#dfe4de] px-5 py-4">
