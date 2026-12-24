@@ -80,6 +80,7 @@ export async function createSession(
     .eq("id", userId);
 
   const cookieStore = await cookies();
+  // No maxAge/expires: strictly a session cookie so the browser/WebView clears it on close
   cookieStore.set(COOKIE_NAME, rawToken, {
     httpOnly: true,
     sameSite: "lax",
@@ -87,7 +88,6 @@ export async function createSession(
       process.env.NODE_ENV === "production" ||
       process.env.FORCE_SECURE_COOKIE === "true",
     path: "/",
-    maxAge: MAX_AGE_DAYS * 24 * 60 * 60,
   });
 
   return rawToken;

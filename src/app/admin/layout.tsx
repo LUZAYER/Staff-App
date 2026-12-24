@@ -1,6 +1,7 @@
 import { ADMIN_ROLES, getLangFromCookie, getUnreadNotificationCount, requirePageRole } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
+import { SessionGuard } from "@/components/SessionGuard";
 
 export default async function AdminLayout({
   children,
@@ -29,6 +30,7 @@ export default async function AdminLayout({
       navItems={navItems}
       unreadCount={unreadCount}
     >
+      <SessionGuard redirectTo="/admin-login" />
       {children}
     </PortalShell>
   );

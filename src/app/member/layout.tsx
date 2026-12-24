@@ -1,6 +1,7 @@
 import { getLangFromCookie, getUnreadNotificationCount, requirePageAuth } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
+import { SessionGuard } from "@/components/SessionGuard";
 
 export default async function MemberLayout({
   children,
@@ -36,6 +37,7 @@ export default async function MemberLayout({
       navItems={navItems}
       unreadCount={unreadCount}
     >
+      <SessionGuard redirectTo="/login" />
       {children}
     </PortalShell>
   );

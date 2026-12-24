@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Lock, Phone, ShieldCheck, UserCheck } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { Spinner } from "@/components/Spinner";
+import { markSessionAlive } from "@/components/SessionGuard";
 
 const STORAGE_KEY = "sks_last_phone_member";
 
@@ -35,6 +36,7 @@ export default function MemberLoginPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Invalid phone number or password.");
       localStorage.setItem(STORAGE_KEY, phone.trim());
+      markSessionAlive();
       router.push(data.redirectTo || "/member");
       router.refresh();
     } catch (err) {

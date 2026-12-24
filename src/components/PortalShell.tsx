@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
 import { ThemeToggle } from "./ThemeProvider";
+import { clearSessionAlive } from "./SessionGuard";
 import type { AuthUser } from "@/lib/auth";
 import { cn, pickText } from "@/lib/utils";
 
@@ -85,6 +86,7 @@ export function PortalShell({
   }, []);
 
   const handleLogout = async () => {
+    clearSessionAlive();
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();

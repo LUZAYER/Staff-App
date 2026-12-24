@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Lock, Phone, ShieldAlert } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { Spinner } from "@/components/Spinner";
+import { markSessionAlive } from "@/components/SessionGuard";
 
 const STORAGE_KEY = "sks_last_phone_admin";
 const STAFF_ROLES = ["super_admin", "admin", "committee_member", "accountant"];
@@ -47,6 +48,7 @@ export default function AdminLoginPage() {
       }
 
       localStorage.setItem(STORAGE_KEY, phone.trim());
+      markSessionAlive();
       router.push("/admin");
       router.refresh();
     } catch (err) {
