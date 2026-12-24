@@ -35,6 +35,8 @@ interface DepositRow {
   payment_method?: string | null;
   paid_to_name?: string | null;
   payment_ref?: string | null;
+  attachment_url?: string | null;
+  attachment_name?: string | null;
   notes: string | null;
   membership_id: string;
   full_name_bn: string;
@@ -540,6 +542,17 @@ export default function AdminFinancePage() {
                           <div className="font-mono text-[10px] text-[#5b665f]">
                             {lang === "bn" ? "রেফ:" : "Ref:"} {d.payment_ref}
                           </div>
+                        )}
+                        {d.attachment_url && (
+                          <a
+                            href={d.attachment_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            download={d.attachment_name || `deposit-${d.period_month}`}
+                            className="mt-1 inline-flex items-center gap-1 rounded bg-[#edf1f7] px-2 py-0.5 text-[10px] font-semibold text-[#1b365d] hover:underline"
+                          >
+                            📎 {d.attachment_name || (lang === "bn" ? "সংযুক্তি দেখুন" : "View Proof")}
+                          </a>
                         )}
                       </td>
                       <td className="px-4 py-3">

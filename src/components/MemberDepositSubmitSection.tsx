@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Paperclip,
   Smartphone,
   Wallet,
   X,
@@ -16,6 +17,7 @@ import { useLanguage } from "./LanguageProvider";
 import { StatusBadge } from "./StatusBadge";
 import { Spinner } from "./Spinner";
 import { formatCurrency, formatDate, pickText } from "@/lib/utils";
+import { prepareAttachment } from "@/lib/attachment";
 
 export interface MemberContributionRow {
   id: number;
@@ -28,6 +30,8 @@ export interface MemberContributionRow {
   paid_to_member_id: number | null;
   paid_to_name: string | null;
   payment_ref: string | null;
+  attachment_url?: string | null;
+  attachment_name?: string | null;
   notes: string | null;
 }
 
@@ -81,6 +85,9 @@ export function MemberDepositSubmitSection({
   const [paidToMemberId, setPaidToMemberId] = useState<string>("");
   const [paymentRef, setPaymentRef] = useState("");
   const [notes, setNotes] = useState("");
+  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
+  const [attachmentName, setAttachmentName] = useState<string | null>(null);
+  const [attaching, setAttaching] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -115,6 +122,8 @@ export function MemberDepositSubmitSection({
     setPaidToMemberId(row.paid_to_member_id ? String(row.paid_to_member_id) : "");
     setPaymentRef(row.payment_ref || "");
     setNotes(row.notes || "");
+    setAttachmentUrl(row.attachment_url || null);
+    setAttachmentName(row.attachment_name || null);
     setMsg(null);
     setErr(null);
   };
@@ -125,7 +134,26 @@ export function MemberDepositSubmitSection({
     setPaidToMemberId("");
     setPaymentRef("");
     setNotes("");
+    setAttachmentUrl(null);
+    setAttachmentName(null);
     setErr(null);
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAttaching(true);
+    setErr(null);
+    try {
+      const prepared = await prepareAttachment(file);
+      setAttachmentUrl(prepared.url);
+      setAttachmentName(prepared.name);
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Could not attach file.");
+    } finally {
+      setAttaching(false);
+      e.target.value = "";
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent, row: MemberContributionRow) => {
@@ -160,6 +188,8 @@ export function MemberDepositSubmitSection({
           paidToMemberId: Number(paidToMemberId),
           paymentRef: paymentRef.trim() || null,
           notes: notes.trim() || null,
+          attachmentUrl,
+          attachmentName,
         }),
       });
       const data = await res.json();
@@ -175,6 +205,8 @@ export function MemberDepositSubmitSection({
                 paid_to_member_id: data.paidToMemberId,
                 paid_to_name: data.paidToName,
                 payment_ref: data.paymentRef,
+                attachment_url: data.attachmentUrl ?? null,
+                attachment_name: data.attachmentName ?? null,
                 notes: notes.trim() || null,
                 submitted_at: data.submittedAt,
               }
@@ -273,6 +305,18 @@ export function MemberDepositSubmitSection({
                         <span className="font-mono">
                           {lang === "bn" ? "রেফ:" : "Ref:"} {c.payment_ref}
                         </span>
+                      )}
+                      {c.attachment_url && (
+                        <a
+                          href={c.attachment_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          download={c.attachment_name || `deposit-${c.period_month}`}
+                          className="inline-flex items-center gap-1 rounded bg-[#edf1f7] px-2 py-0.5 text-[11px] font-semibold text-[#1b365d] hover:underline"
+                        >
+                          <Paperclip className="h-3 w-3" />
+                          {c.attachment_name || (lang === "bn" ? "সংযুক্তি" : "Attachment")}
+                        </a>
                       )}
                     </div>
                   </div>
@@ -439,6 +483,56 @@ export function MemberDepositSubmitSection({
                               placeholder={lang === "bn" ? "কোনো নোট থাকলে লিখুন" : "Any additional note"}
                               className="w-full rounded-lg border border-[#dfe4de] bg-white px-3.5 py-2.5 text-sm"
                             />
+                          </div>
+                        </div>
+
+                        {/* Attachment: image or PDF/document */}
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold text-[#14271e]">
+                            {lang === "bn"
+                              ? "ছবি বা ডকুমেন্ট সংযুক্ত করুন (ঐচ্ছিক)"
+                              : "Attach Image or Document (Optional)"}
+                          </label>
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <label className="btn-outline inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold cursor-pointer">
+                              {attaching ? <Spinner className="h-3.5 w-3.5" /> : <Paperclip className="h-3.5 w-3.5" />}
+                              {attaching
+                                ? dict.common.loading
+                                : lang === "bn"
+                                ? "রসিদ / স্ক্রিনশট যোগ করুন"
+                                : "Choose Image / PDF"}
+                              <input
+                                type="file"
+                                accept="image/*,application/pdf,.doc,.docx"
+                                onChange={handleFileChange}
+                                className="sr-only"
+                              />
+                            </label>
+                            {attachmentUrl && (
+                              <div className="inline-flex items-center gap-2 rounded-lg border border-[#dfe4de] bg-white px-2.5 py-1.5 text-xs">
+                                {attachmentUrl.startsWith("data:image/") && (
+                                  <img
+                                    src={attachmentUrl}
+                                    alt=""
+                                    className="h-8 w-8 rounded object-cover border border-[#dfe4de]"
+                                  />
+                                )}
+                                <span className="max-w-[160px] truncate font-medium text-[#14271e]">
+                                  {attachmentName || (lang === "bn" ? "সংযুক্ত ফাইল" : "Attached file")}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAttachmentUrl(null);
+                                    setAttachmentName(null);
+                                  }}
+                                  className="text-red-600 hover:text-red-800 cursor-pointer"
+                                  aria-label="Remove attachment"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
 

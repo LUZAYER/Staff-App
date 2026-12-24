@@ -18,12 +18,12 @@ export default async function MemberFinancePage() {
     ? await Promise.all([
         sb
           .from("member_contributions")
-          .select("id, period_month, amount, status, paid_at, submitted_at, payment_method, paid_to_member_id, paid_to_name, payment_ref, notes")
+          .select("id, period_month, amount, status, paid_at, submitted_at, payment_method, paid_to_member_id, paid_to_name, payment_ref, attachment_url, attachment_name, notes")
           .eq("member_id", user.memberId)
           .order("period_month", { ascending: false }),
         sb
           .from("transactions")
-          .select("*, transaction_categories(name_bn, name_en)")
+          .select("*, transaction_categories(code, name_bn, name_en)")
           .eq("member_id", user.memberId)
           .order("tx_date", { ascending: false }),
       ])
@@ -40,6 +40,8 @@ export default async function MemberFinancePage() {
     paid_to_member_id: c.paid_to_member_id ? Number(c.paid_to_member_id) : null,
     paid_to_name: c.paid_to_name ?? null,
     payment_ref: c.payment_ref ?? null,
+    attachment_url: c.attachment_url ?? null,
+    attachment_name: c.attachment_name ?? null,
     notes: c.notes ?? null,
   }));
   const transactions = (txRes.data || []) as Array<{
@@ -47,9 +49,13 @@ export default async function MemberFinancePage() {
     ref_id: string;
     receipt_no: string;
     tx_date: string;
+    tx_type: string;
     amount: number;
     status: string;
-    transaction_categories: { name_bn: string; name_en: string } | { name_bn: string; name_en: string }[] | null;
+    transaction_categories:
+      | { code?: string; name_bn: string; name_en: string }
+      | { code?: string; name_bn: string; name_en: string }[]
+      | null;
   }>;
 
   return (
@@ -76,6 +82,10 @@ export default async function MemberFinancePage() {
                 const cat = Array.isArray(t.transaction_categories)
                   ? t.transaction_categories[0]
                   : t.transaction_categories;
+                // From member's perspective:
+                // - Shomiti 'expense' (loan disbursement / welfare payout) = member RECEIVED money -> GREEN (+)
+                // - Shomiti 'income' (deposit / EMI repayment / profit) = member PAID money -> RED (-)
+                const isReceived = t.tx_type === "expense";
                 return (
                   <tr key={t.id}>
                     <td className="px-5 py-3 font-mono text-xs text-[#1b365d]">
@@ -87,7 +97,12 @@ export default async function MemberFinancePage() {
                     <td className="px-5 py-3">
                       {cat ? pickText(lang, cat.name_bn, cat.name_en) : "—"}
                     </td>
-                    <td className="px-5 py-3 font-semibold">
+                    <td
+                      className={`px-5 py-3 font-bold ${
+                        isReceived ? "text-emerald-600" : "text-red-600"
+                      }`}
+                    >
+                      {isReceived ? "+" : "-"}
                       {formatCurrency(Number(t.amount), lang)}
                     </td>
                     <td className="px-5 py-3">

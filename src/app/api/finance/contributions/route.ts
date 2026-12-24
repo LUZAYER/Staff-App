@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
   let query = sb
     .from("member_contributions")
     .select(
-      "id, member_id, period_month, amount, status, paid_at, submitted_at, payment_method, paid_to_member_id, paid_to_name, payment_ref, notes, transaction_id, members!member_contributions_member_id_fkey!inner(id, membership_id, full_name_bn, full_name_en, phone, photo_url)"
+      "id, member_id, period_month, amount, status, paid_at, submitted_at, payment_method, paid_to_member_id, paid_to_name, payment_ref, attachment_url, attachment_name, notes, transaction_id, members!member_contributions_member_id_fkey!inner(id, membership_id, full_name_bn, full_name_en, phone, photo_url)"
     )
     .order("period_month", { ascending: false });
 
@@ -111,6 +111,8 @@ export async function GET(req: NextRequest) {
       paid_to_member_id: c.paid_to_member_id ?? null,
       paid_to_name: c.paid_to_name ?? null,
       payment_ref: c.payment_ref ?? null,
+      attachment_url: c.attachment_url ?? null,
+      attachment_name: c.attachment_name ?? null,
       notes: c.notes,
       transaction_id: c.transaction_id,
       membership_id: m?.membership_id ?? "",

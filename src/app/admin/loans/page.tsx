@@ -15,6 +15,11 @@ interface Installment {
   is_penalty: boolean;
   status: string;
   paid_at: string | null;
+  payment_method?: string | null;
+  paid_to_name?: string | null;
+  payment_ref?: string | null;
+  attachment_url?: string | null;
+  attachment_name?: string | null;
 }
 
 interface LoanRow {
@@ -488,6 +493,8 @@ export default function AdminLoansPage() {
                           className={`rounded-lg border p-3 text-xs ${
                             inst.status === "paid"
                               ? "border-emerald-200 bg-emerald-50/50"
+                              : inst.status === "submitted"
+                              ? "border-amber-300 bg-amber-50/60"
                               : inst.is_penalty
                               ? "border-red-300 bg-red-50/50"
                               : "border-[#dfe4de] bg-white"
@@ -502,6 +509,33 @@ export default function AdminLoansPage() {
                           </div>
                           <div className="text-[11px] text-[#5b665f]">{inst.due_month}</div>
                           <div className="mt-1 font-bold text-sm">{formatCurrency(inst.amount, lang)}</div>
+                          {inst.status === "submitted" && (
+                            <div className="mt-1 space-y-0.5 text-[10px] text-amber-900">
+                              <div className="font-bold">
+                                {lang === "bn" ? "জমা দেওয়া হয়েছে" : "Submitted"}
+                              </div>
+                              {inst.payment_method && (
+                                <div className="uppercase font-semibold text-[#1b365d]">
+                                  {inst.payment_method}
+                                  {inst.paid_to_name ? ` → ${inst.paid_to_name}` : ""}
+                                </div>
+                              )}
+                              {inst.payment_ref && (
+                                <div className="font-mono">{inst.payment_ref}</div>
+                              )}
+                            </div>
+                          )}
+                          {inst.attachment_url && (
+                            <a
+                              href={inst.attachment_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              download={inst.attachment_name || `emi-${inst.installment_no}`}
+                              className="mt-1 inline-flex items-center gap-1 rounded bg-[#edf1f7] px-1.5 py-0.5 text-[10px] font-semibold text-[#1b365d] hover:underline"
+                            >
+                              📎 {lang === "bn" ? "প্রমাণ দেখুন" : "View Proof"}
+                            </a>
+                          )}
                           {inst.status === "paid" ? (
                             <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
                               <Check className="h-3.5 w-3.5" />
@@ -515,7 +549,13 @@ export default function AdminLoansPage() {
                               className="mt-2 w-full inline-flex items-center justify-center gap-1 rounded-md bg-[#14452f] py-1.5 text-[11px] font-bold text-white disabled:opacity-50 cursor-pointer"
                             >
                               {busyId === `pay-${inst.id}` && <Spinner className="h-3 w-3" />}
-                              {lang === "bn" ? "পরিশোধ" : "Mark Paid"}
+                              {inst.status === "submitted"
+                                ? lang === "bn"
+                                  ? "নিশ্চিত করুন"
+                                  : "Confirm Paid"
+                                : lang === "bn"
+                                ? "পরিশোধ"
+                                : "Mark Paid"}
                             </button>
                           )}
                         </div>

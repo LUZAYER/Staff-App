@@ -9,6 +9,8 @@ const submitSchema = z.object({
   paidToMemberId: z.coerce.number().int().positive("Please select the admin you paid to."),
   paymentRef: z.string().max(120).optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
+  attachmentUrl: z.string().max(3_500_000).optional().nullable(),
+  attachmentName: z.string().max(200).optional().nullable(),
 });
 
 const METHOD_LABELS: Record<string, { bn: string; en: string }> = {
@@ -41,7 +43,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { contributionId, paymentMethod, paidToMemberId, paymentRef, notes } = parsed.data;
+  const { contributionId, paymentMethod, paidToMemberId, paymentRef, notes, attachmentUrl, attachmentName } = parsed.data;
   const sb = getSupabaseAdmin();
 
   // Verify the contribution exists and belongs to the logged-in member
@@ -96,6 +98,8 @@ export async function POST(req: NextRequest) {
       paid_to_name: paidToName,
       payment_ref: paymentRef?.trim() || null,
       notes: notes?.trim() || null,
+      attachment_url: attachmentUrl || null,
+      attachment_name: attachmentName?.trim() || null,
       submitted_at: submittedAt,
     })
     .eq("id", contributionId);
@@ -156,6 +160,8 @@ export async function POST(req: NextRequest) {
     paidToMemberId,
     paidToName,
     paymentRef: paymentRef?.trim() || null,
+    attachmentUrl: attachmentUrl || null,
+    attachmentName: attachmentName?.trim() || null,
     submittedAt,
   });
 }
